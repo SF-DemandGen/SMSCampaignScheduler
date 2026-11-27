@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<header>
+  <h1>Settings</h1>
+  <p class="lead">Sending numbers, message templates, exclude lists and defaults. Saved on this computer only.</p>
+</header>
+
+<section class="card" aria-labelledby="r2-h">
+  <div class="row" style="justify-content:space-between">
+    <h2 id="r2-h">Cloudflare R2 (sends contact CSVs to TrueDialog)</h2>
+    <span class="pill {{ 'ok' if r2_ready else 'warn' }}">{{ 'Keys added' if r2_ready else 'Not set up' }}</span>
+  </div>
+  <p class="muted" style="margin:0">Each CSV is put in your private R2 bucket with a link that expires in 15 minutes, imported by TrueDialog, then deleted. Keys go in <b>settings.env</b> (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET), never in chat.</p>
+  <form method="post" action="{{ url_for('r2_test') }}"><button class="btn ghost small" type="submit">Test R2 connection</button></form>
+</section>
+
+<div class="grid2">
+<section class="card" aria-labelledby="num-h">
+  <h2 id="num-h">Sending numbers</h2>
+  <p class="muted" style="margin:0">The name starts every campaign name, e.g. "Med Opera Initial 01-01-27".</p>
+  <div class="table-wrap"><table style="min-width:0">
+    <tbody>{% for n in settings.numbers %}
+      <tr><td class="name">+{{ n.number }}</td><td>{{ n.name }}</td>
+      <td class="num"><form method="post" onsubmit="return confirm('Remove this number?');"><input type="hidden" name="action" value="del_number"><input type="hidden" name="number" value="{{ n.number }}"><button class="btn danger" type="submit">Remove</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <form method="post" class="row" style="align-items:flex-end">
+    <input type="hidden" name="action" value="add_number">
+    <label style="flex:1 1 160px">Number <input type="text" name="number" placeholder="16612205333" inputmode="numeric"></label>
+    <label style="flex:1 1 160px">Name <input type="text" name="name" placeholder="Med Opera"></label>
+    <button class="btn primary" type="submit">Add</button>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="ex-h">
+  <h2 id="ex-h">Exclude lists</h2>
+  <p class="muted" style="margin:0">TrueDialog lists that can be left out of a push.</p>
+  <div class="table-wrap"><table style="min-width:0">
+    <tbody>{% for x in settings.exclude_lists %}
+      <tr><td class="name">{{ x.name }}</td><td>ID {{ x.id }}</td>
+      <td class="num"><form method="post"><input type="hidden" name="action" value="del_exclude"><input type="hidden" name="list_id" value="{{ x.id }}"><button class="btn danger" type="submit">Remove</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <form method="post" class="row" style="align-items:flex-end">
+    <input type="hidden" name="action" value="add_exclude">
+    <label style="flex:1 1 140px">List ID <input type="text" name="list_id" placeholder="215042" inputmode="numeric"></label>
+    <label style="flex:1 1 160px">Name <input type="text" name="name" placeholder="Leads List"></label>
+    <button class="btn primary" type="submit">Add</button>
+  </form>
+</section>
+</div>
+
+<section class="card" aria-labelledby="tpl-h">
+  <h2 id="tpl-h">Message templates</h2>
+  <p class="muted" style="margin:0">The Plan page picks the template by category (first word of the tab, e.g. "Med" in "TD Med Opera") and type. A message written in the schedule sheet ("Initial:") wins over these.</p>
+  {% for t in settings.templates|sort(attribute='category')|sort(attribute='kind') %}
+  <form method="post" class="msgbox">
+    <input type="hidden" name="action" value="save_template"><input type="hidden" name="id" value="{{ t.id }}">
+    <div class="grid3" style="grid-template-columns:2fr 1fr 1fr auto;align-items:end">
+      <label>Name <input type="text" name="name" value="{{ t.name }}"></label>
+      <label>Category <input type="text" name="category" value="{{ t.category }}"></label>
+      <label>Type <select name="kind"><option value="initial" {{ 'selected' if t.kind=='initial' }}>Initial</option><option value="followup" {{ 'selected' if t.kind=='followup' }}>Followup</option><option value="followup2" {{ 'selected' if t.kind=='followup2' }}>Followup2</option></select></label>
+      <span class="row"><button class="btn ghost small" type="submit">Save</button><button class="btn danger" type="submit" name="action" value="del_template" onclick="return confirm('Delete this template?');">Delete</button></span>
+    </div>
+    <label>Message <textarea name="text" rows="2" data-count>{{ t.text }}</textarea></label>
+    <span class="muted" data-out></span>
+  </form>
+  {% endfor %}
+  <form method="post" class="msgbox" style="border:2px dashed #dedee1;background:#fff">
+    <input type="hidden" name="action" value="save_template">
+    <div class="grid3" style="grid-template-columns:2fr 1fr 1fr auto;align-items:end">
+      <label>New template name <input type="text" name="name" placeholder="Med · Followup2"></label>
+      <label>Category <input type="text" name="category" value="Med"></label>
+      <label>Type <select name="kind"><option value="initial">Initial</option><option value="followup">Followup</option><option value="followup2" selected>Followup2</option></select></label>
+      <button class="btn primary small" type="submit">Add template</button>
+    </div>
+    <label>Message <textarea name="text" rows="2" data-count placeholder="Hi! ... Reply YES for a demo. Text STOP to End."></textarea></label>
+    <span class="muted" data-out></span>
+  </form>
+</section>
+
+<form method="post" class="card" aria-labelledby="def-h">
+  <input type="hidden" name="action" value="defaults">
+  <h2 id="def-h">Defaults</h2>
+  <div class="grid3">
+    <label>Send time <input type="time" name="time" value="{{ settings.defaults.time }}"></label>
+    <label>Time zone <select name="tz">{% for v, l in tzs %}<option value="{{ v }}" {{ 'selected' if v==settings.defaults.tz }}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Followup after (days) <input type="number" name="followup_days" min="1" max="30" value="{{ settings.defaults.followup_days }}"></label>
+  </div>
+  <label class="check"><input type="checkbox" name="times_pm" {{ 'checked' if settings.defaults.times_pm }}> Times in the schedule sheet below 12:00 are PM (e.g. 9:00 = 9:00 PM PKT)</label>
+  <div class="row"><button class="btn primary" type="submit">Save defaults</button></div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-count]').forEach(function(t){
+  var out=t.closest('form').querySelector('[data-out]');
+  function u(){ var m=t.value; out.textContent=m.length+' / 160 characters · '+(/stop/i.test(m)?'STOP text included':'no STOP text'); }
+  t.addEventListener('input',u); u();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block content %}
+<header class="row" style="justify-content:space-between;align-items:flex-end">
+  <div>
+    <h1>History</h1>
+    <p class="lead">Everything scheduled from this dashboard.</p>
+  </div>
+  <a class="btn ghost" href="{{ url_for('history_csv') }}">Download Excel (CSV)</a>
+</header>
+
+<div class="grid4">
+  <div class="stat-card"><span class="muted">Pushes scheduled</span><b>{{ stats.pushes }}</b></div>
+  <div class="stat-card"><span class="muted">Contacts (Initial)</span><b>{{ '{:,}'.format(stats.contacts) }}</b></div>
+  <div class="stat-card"><span class="muted">Sheets used</span><b>{{ stats.sheets }}</b></div>
+  <div class="stat-card"><span class="muted">Cancelled</span><b>{{ stats.cancelled }}</b></div>
+</div>
+
+{% for j in jobs %}
+<section class="card" aria-label="Run {{ j.created }}">
+  <div class="row" style="justify-content:space-between">
+    <h2>{{ j.created[:16]|replace('T',' ') }} · {{ j['items']|length }} campaign(s)</h2>
+    <span class="pill {{ 'ok' if j.status=='done' else ('warn' if j.status=='error' else 'info') }}">{{ j.status|capitalize }}</span>
+  </div>
+  <span class="muted">From {{ j.channel }} {% if j.sender %}({{ j.sender }}){% endif %} at {{ j.time }} {{ j.tz }} · <a href="{{ url_for('progress', job_id=j.id) }}">details</a></span>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Send</th><th>Type</th><th>Campaign</th><th>List</th><th class="num">Contacts</th><th>Push ID</th><th>Status</th></tr></thead>
+    <tbody>{% for it in j['items'] %}
+      <tr><td>{{ it.date }}</td><td><span class="pill {{ 'ok' if (it.kind or j.kind)=='initial' else 'info' }}">{{ (it.kind or j.kind)|capitalize }}</span></td>
+      <td class="name">{{ it.campaign_name }}</td><td>{{ it.list_name }}</td><td class="num">{{ it.count or '' }}</td><td>{{ it.push_id or '' }}</td>
+      <td>{{ 'Cancelled' if it.cancelled else it.step }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% else %}
+<div class="empty">Nothing yet.</div>
+{% endfor %}
+{% endblock %}

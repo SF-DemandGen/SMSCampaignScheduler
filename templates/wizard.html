@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% block title %}Schedule{% endblock %}
+{% block content %}
+<header class="row" style="justify-content:space-between;align-items:flex-end">
+  <div>
+    <h1>Manual schedule</h1>
+    <p class="lead">For one-off sends without the schedule sheet. Nothing goes to TrueDialog until you confirm on the next screen.</p>
+  </div>
+  <a href="{{ url_for('scheduled') }}" class="muted"><b>{{ upcoming_total }}</b> pushes waiting →</a>
+</header>
+
+{% for j in running %}
+<div class="alert warn">A job is running ({{ j['items']|length }} campaigns). <a href="{{ url_for('progress', job_id=j['id']) }}"><b>See progress</b></a></div>
+{% endfor %}
+
+<div class="wiz">
+<form method="post" action="{{ url_for('review') }}" id="wizForm" class="wiz-main">
+
+  <!-- STEP 1 -->
+  <section class="card step" aria-labelledby="h1s">
+    <div class="step-head"><span class="num" aria-hidden="true">1</span><h2 id="h1s">What are you sending?</h2></div>
+    <div class="seg" role="radiogroup" aria-label="Campaign type">
+      <label class="segopt"><input type="radio" name="mode" value="initial" checked><b>Initial</b><span>First message to new sheets</span></label>
+      <label class="segopt"><input type="radio" name="mode" value="followup"><b>Followup</b><span>Second message to lists that got the Initial</span></label>
+    </div>
+
+    <div data-show="initial">
+      <div class="row" style="justify-content:space-between">
+        <span class="label">Pick sheets <span class="muted" id="cntIni"></span></span>
+        <div class="row">
+          <button type="button" class="link-btn" data-sel="unused" data-grp="ini">Select all new</button>
+          <button type="button" class="link-btn" data-sel="none" data-grp="ini">Clear</button>
+          <button type="button" class="btn ghost small" id="openUpload">+ Add sheets</button>
+        </div>
+      </div>
+      {% if sheets %}
+      <div class="picklist">
+        {% for sh in sheets %}
+        <label class="pick {{ 'used' if sh.used }}">
+          <input type="checkbox" name="pick" value="{{ sh.id }}" data-grp="ini" data-used="{{ 1 if sh.used else 0 }}" data-count="{{ sh.valid }}" data-name="{{ sh.name }}" {{ '' if sh.used else 'checked' }}>
+          <span class="pick-name">{{ sh.name }}</span>
+          <span class="pick-meta">{{ sh.valid }} contacts{% if sh.used %} · <span class="pill info">used {{ sh.used.date }}</span>{% endif %}{% if not sh.link %} · <span class="pill warn" title="Uploaded files need the online version to import on this network">file</span>{% endif %}</span>
+        </label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty">No sheets yet. Click <b>+ Add sheets</b> to upload files or paste Google Sheet links.</div>
+      {% endif %}
+    </div>
+
+    <div data-show="followup" hidden>
+      <div class="row" style="justify-content:space-between">
+        <span class="label">Pick lists <span class="muted" id="cntFu"></span></span>
+        <div class="row">
+          <button type="button" class="link-btn" data-sel="unused" data-grp="fu">Select all without followup</button>
+          <button type="button" class="link-btn" data-sel="none" data-grp="fu">Clear</button>
+        </div>
+      </div>
+      {% if lists %}
+      <div class="picklist">
+        {% for l in lists %}
+        <label class="pick {{ 'used' if l.has_followup }}">
+          <input type="checkbox" name="pick" value="{{ l.list_id }}" data-grp="fu" data-used="{{ 1 if l.has_followup else 0 }}" data-count="{{ l.count or 0 }}" data-name="{{ l.list_name }}" data-ini="{{ l.initial_date }}" {{ '' if l.has_followup else 'checked' }} disabled>
+          <span class="pick-name">{{ l.list_name }}</span>
+          <span class="pick-meta">Initial {{ l.initial_date }} · {{ l.count or '?' }} contacts{% if l.has_followup %} · <span class="pill info">followup done</span>{% endif %}</span>
+        </label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty">No lists yet. Schedule an Initial first.</div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="card step" aria-labelledby="h2s">
+    <div class="step-head"><span class="num" aria-hidden="true">2</span><h2 id="h2s">From, when and what</h2></div>
+    <div class="grid3">
+      <label>Sending number
+        <select name="channel" id="channel">
+          {% for n in settings.numbers %}<option value="{{ n.number }}" data-name="{{ n.name }}">+{{ n.number }} · {{ n.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>First send date <input type="date" name="date" id="date" value="{{ default_date }}" required></label>
+      <label>Time
+        <span class="row" style="gap:8px;flex-wrap:nowrap">
+          <input type="time" name="time" id="time" value="{{ settings.defaults.time }}" required style="flex:1">
+          <select name="tz" id="tz" style="flex:1.4">{% for v, l in tzs %}<option value="{{ v }}" {{ 'selected' if v==settings.defaults.tz }}>{{ l }}</option>{% endfor %}</select>
+        </span>
+      </label>
+    </div>
+    <label>Several sheets?
+      <select name="spread" id="spread">
+        <option value="daily">One per day, starting on the first date</option>
+        <option value="same">All on the same date</option>
+      </select>
+    </label>
+
+    <div class="msgbox">
+      <div class="row" style="justify-content:space-between">
+        <span class="label" id="msgLabel">Initial message</span>
+        <select id="tplPick" aria-label="Saved template" class="small-select"></select>
+      </div>
+      <textarea name="message" id="message" rows="3" required aria-labelledby="msgLabel"></textarea>
+      <div class="msgmeta" id="msgMeta"></div>
+      <label class="inline">Exclude list
+        <select name="exclude" id="exclude">
+          <option value="none">None</option>
+          {% for x in settings.exclude_lists %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <div data-show="initial" class="autofu">
+      <label class="check"><input type="checkbox" name="auto_fu" id="autoFu" checked> <b>Also schedule the Followup</b></label>
+      <div id="fuBox" class="msgbox">
+        <div class="row" style="gap:10px">
+          <label class="inline">Send it
+            <input type="number" name="fu_days" id="fuDays" min="1" max="30" value="{{ settings.defaults.followup_days }}" style="width:80px">
+          </label>
+          <span class="muted">days after each Initial, same time and number</span>
+        </div>
+        <div class="row" style="justify-content:space-between">
+          <span class="label" id="fuLabel">Followup message</span>
+          <select id="fuTplPick" aria-label="Saved followup template" class="small-select"></select>
+        </div>
+        <textarea name="fu_message" id="fuMessage" rows="3" aria-labelledby="fuLabel"></textarea>
+        <div class="msgmeta" id="fuMeta"></div>
+        <label class="inline">Followup exclude list
+          <select name="fu_exclude" id="fuExclude">
+            <option value="none">None</option>
+            {% for x in settings.exclude_lists %}<option value="{{ x.id }}" {{ 'selected' if loop.first }}>{{ x.name }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+    </div>
+  </section>
+</form>
+
+<!-- STEP 3: summary -->
+<aside class="card dark step wiz-side" aria-labelledby="h3s">
+  <div class="step-head"><span class="num lime" aria-hidden="true">3</span><h2 id="h3s" style="color:#f4f2f0">Check and schedule</h2></div>
+  <div class="sumgrid">
+    <div><span class="k">Campaigns</span><b id="sCamp">0</b></div>
+    <div><span class="k">Contacts</span><b id="sCont">0</b></div>
+  </div>
+  <div class="sumlist" id="sList"></div>
+  <p class="k" style="margin:0">Nothing is sent now. Each push waits for its date and time, and can be cancelled.</p>
+  <button type="submit" form="wizForm" class="btn primary" id="goBtn">Review &amp; schedule</button>
+</aside>
+</div>
+
+{% if upcoming %}
+<section class="card" aria-labelledby="up-h">
+  <div class="row" style="justify-content:space-between"><h2 id="up-h">Coming up</h2><a href="{{ url_for('scheduled') }}"><b>See all</b></a></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Date</th><th>Campaign</th><th>Type</th><th>List</th></tr></thead>
+    <tbody>{% for p in upcoming %}<tr><td>{{ p.date }} {{ p.time }}</td><td class="name">{{ p.campaign_name }}</td><td><span class="pill {{ 'ok' if p.kind=='initial' else 'info' }}">{{ p.kind|capitalize }}</span></td><td>{{ p.list_name }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<!-- Upload dialog -->
+<dialog id="upDlg" aria-labelledby="upTitle">
+  <form method="post" action="{{ url_for('sheets') }}" enctype="multipart/form-data" class="dlg">
+    <input type="hidden" name="next" value="{{ url_for('manual') }}">
+    <h2 id="upTitle">Add sheets</h2>
+    <label id="drop" class="drop">
+      <b>Drag files here, or click to choose</b>
+      <span class="muted">.xlsx or .csv · many at once · columns First Name, Last Name, Phone</span>
+      <span id="picked" class="muted"></span>
+      <input type="file" name="files" id="files" multiple accept=".xlsx,.csv" class="sr">
+    </label>
+    <label>Or Google Sheet links, one per line (shared as "Anyone with the link")
+      <textarea name="links" rows="3" placeholder="https://docs.google.com/spreadsheets/d/..."></textarea>
+    </label>
+    <p class="muted" style="margin:0">On this office network, Google Sheet links import fully. Uploaded files are checked and saved; importing them needs the online version.</p>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" class="btn ghost" id="closeUpload">Cancel</button>
+      <button type="submit" class="btn primary">Upload and check</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+var TEMPLATES = {{ settings.templates|tojson }};
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var form=$('wizForm');
+  function mode(){ return form.querySelector('input[name=mode]:checked').value; }
+  function fillTpl(sel, kind, box){
+    var list=TEMPLATES.filter(function(t){return t.kind===kind;});
+    sel.innerHTML=list.map(function(t){return '<option value="'+t.id+'">'+t.name.replace(/</g,'&lt;')+'</option>';}).join('')+'<option value="">Custom…</option>';
+    if(list.length){ box.value=list[0].text; }
+    sel.onchange=function(){ var t=TEMPLATES.find(function(x){return x.id===sel.value;}); if(t){box.value=t.text;} upd(); };
+  }
+  function meta(el, box){
+    var m=box.value, stop=/stop/i.test(m), over=m.length>160;
+    el.innerHTML='<span class="pill '+(over?'warn':'ok')+'">'+m.length+' / 160</span> <span class="pill '+(stop?'ok':'warn')+'">'+(stop?'STOP text included':'No STOP text')+'</span>';
+  }
+  function fmt(d){ var p=d.toISOString().slice(0,10).split('-'); return p[2]+'-'+p[1]+'-'+p[0].slice(2); }
+  function addDays(iso,n){ var d=new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d; }
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function setMode(){
+    var m=mode();
+    document.querySelectorAll('[data-show]').forEach(function(el){ el.hidden = el.dataset.show!==m; });
+    document.querySelectorAll('input[name=pick]').forEach(function(b){ b.disabled = (b.dataset.grp==='ini') !== (m==='initial'); });
+    $('msgLabel').textContent = m==='initial'?'Initial message':'Followup message';
+    fillTpl($('tplPick'), m, $('message'));
+    $('exclude').value = m==='initial' ? 'none' : ($('exclude').options[1]?$('exclude').options[1].value:'none');
+    upd();
+  }
+  function upd(){
+    var m=mode(), grp=m==='initial'?'ini':'fu';
+    var picked=Array.from(document.querySelectorAll('input[name=pick][data-grp='+grp+']:checked'));
+    var sender=$('channel').selectedOptions[0]?$('channel').selectedOptions[0].dataset.name:'';
+    var start=$('date').value, daily=$('spread').value==='daily', fu=(m==='initial'&&$('autoFu').checked), fd=parseInt($('fuDays').value||'4',10);
+    var contacts=picked.reduce(function(a,b){return a+parseInt(b.dataset.count||'0',10);},0);
+    $('sCamp').textContent = picked.length*(fu?2:1);
+    $('sCont').textContent = contacts.toLocaleString();
+    $('cntIni').textContent = m==='initial' ? '· '+picked.length+' selected' : '';
+    $('cntFu').textContent = m==='followup' ? '· '+picked.length+' selected' : '';
+    var Kind=m==='initial'?'Initial':'Followup', lines=[];
+    if(start){
+      picked.slice(0,6).forEach(function(b,i){
+        var d=addDays(start, daily?i:0);
+        lines.push('<div class="sl"><span class="pill '+(m==='initial'?'ok':'info')+'">'+Kind+'</span> <b>'+esc(sender+' '+Kind+' '+fmt(d))+'</b><span>'+esc(b.dataset.name)+'</span></div>');
+        if(fu){ lines.push('<div class="sl"><span class="pill info">Followup</span> <b>'+esc(sender+' Followup '+fmt(addDays(start,(daily?i:0)+fd)))+'</b><span>same list · '+esc($('fuExclude').selectedOptions[0].text)+' excluded</span></div>'); }
+      });
+      if(picked.length>6){ lines.push('<div class="k">…and '+(picked.length-6)+' more sheet(s)</div>'); }
+    }
+    $('sList').innerHTML = lines.join('') || '<div class="k">Pick at least one '+(m==='initial'?'sheet':'list')+'.</div>';
+    $('goBtn').disabled = !picked.length;
+    meta($('msgMeta'), $('message'));
+    $('fuBox').hidden = !$('autoFu').checked;
+    meta($('fuMeta'), $('fuMessage'));
+  }
+  form.addEventListener('change', function(e){ if(e.target.name==='mode'){ setMode(); } else { upd(); } });
+  form.addEventListener('input', upd);
+  document.querySelectorAll('[data-sel]').forEach(function(btn){ btn.onclick=function(){
+    document.querySelectorAll('input[name=pick][data-grp='+btn.dataset.grp+']').forEach(function(b){ b.checked = btn.dataset.sel==='unused' && b.dataset.used==='0'; }); upd(); }; });
+  fillTpl($('fuTplPick'), 'followup', $('fuMessage'));
+  var qs=new URLSearchParams(location.search); if(qs.get('mode')==='followup'){ form.querySelector('input[value=followup]').checked=true; }
+  setMode();
+  // upload dialog
+  var dlg=$('upDlg'), input=$('files'), drop=$('drop');
+  $('openUpload').onclick=function(){ dlg.showModal(); };
+  $('closeUpload').onclick=function(){ dlg.close(); };
+  input.onchange=function(){ var n=input.files.length; $('picked').textContent=n?n+' file(s) selected':''; };
+  ['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('over');});});
+  ['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('over');});});
+  drop.addEventListener('drop',function(e){ input.files=e.dataTransfer.files; input.onchange(); });
+})();
+</script>
+{% endblock %}

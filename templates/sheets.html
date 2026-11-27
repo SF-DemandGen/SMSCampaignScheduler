@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Sheets{% endblock %}
+{% block content %}
+<header class="row" style="justify-content:space-between;align-items:flex-end">
+  <div>
+    <h1>Sheets</h1>
+    <p class="lead">Every contact sheet you added. Pick them on the Schedule page.</p>
+  </div>
+  <a class="btn primary" href="{{ url_for('home') }}">Schedule from these</a>
+</header>
+
+<form method="post" enctype="multipart/form-data" class="card" aria-labelledby="up-h">
+  <h2 id="up-h">Add sheets</h2>
+  <div class="grid2">
+    <label id="drop" class="drop">
+      <b>Drag files here, or click to choose</b>
+      <span class="muted">.xlsx or .csv · many at once</span>
+      <span id="picked" class="muted"></span>
+      <input type="file" name="files" id="files" multiple accept=".xlsx,.csv" class="sr">
+    </label>
+    <label>Or Google Sheet links, one per line
+      <textarea name="links" rows="5" placeholder="https://docs.google.com/spreadsheets/d/..."></textarea>
+    </label>
+  </div>
+  <div class="row" style="justify-content:space-between">
+    <span class="muted">Columns needed: First Name, Last Name, Phone. The file name becomes the TrueDialog list name.</span>
+    <button class="btn primary" type="submit">Upload and check</button>
+  </div>
+</form>
+
+<section class="card" aria-labelledby="lib-h">
+  <h2 id="lib-h">All sheets ({{ sheets|length }})</h2>
+  {% if sheets %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Sheet / list name</th><th>Added</th><th class="num">Rows</th><th class="num">Valid</th><th>Removed</th><th>Status</th><th><span class="sr">Action</span></th></tr></thead>
+    <tbody>{% for s in sheets %}
+      <tr>
+        <td class="name">{{ s.name }}<br><span class="muted">{{ s.source }}</span></td>
+        <td>{{ s.uploaded[:16]|replace('T',' ') }}</td>
+        <td class="num">{{ s.rows }}</td>
+        <td class="num">{{ s.valid }}</td>
+        <td class="muted">{% if s.invalid %}{{ s.invalid }} bad{% endif %}{% if s.invalid and s.duplicate %}, {% endif %}{% if s.duplicate %}{{ s.duplicate }} duplicate{% endif %}{% if not s.invalid and not s.duplicate %}—{% endif %}</td>
+        <td>
+          {% if s.missing %}<span class="pill warn">Missing {{ s.missing|join(', ') }}</span>
+          {% elif s.used %}<span class="pill info">Used · {{ s.used.date }}</span>
+          {% else %}<span class="pill ok">Ready</span>{% endif %}
+        </td>
+        <td>
+          <form method="post" action="{{ url_for('delete_sheet', sid=s.id) }}" onsubmit="return confirm('Remove this sheet from the dashboard? Nothing changes in TrueDialog.');">
+            <button class="btn danger" type="submit">Remove</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <div class="empty">No sheets yet.</div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  var drop=document.getElementById('drop'), input=document.getElementById('files'), out=document.getElementById('picked');
+  input.onchange=function(){ var n=input.files.length; out.textContent=n?n+' file(s) selected':''; };
+  ['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('over');});});
+  ['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('over');});});
+  drop.addEventListener('drop',function(e){ input.files=e.dataTransfer.files; input.onchange(); });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Review{% endblock %}
+{% block content %}
+<header>
+  <h1>Check before you schedule</h1>
+  <p class="lead">{{ job['items']|length }} campaign(s). Nothing is created in TrueDialog until you confirm below.</p>
+</header>
+
+{% for p in problems %}<div class="alert err">{{ p }}</div>{% endfor %}
+
+{% set ini = job['items']|selectattr('kind', 'equalto', 'initial')|list %}
+<div class="grid4">
+  <div class="stat-card"><span class="muted">Campaigns</span><b>{{ job['items']|length }}</b><span class="muted">{{ ini|length }} Initial · {{ job['items']|length - ini|length }} Followup</span></div>
+  <div class="stat-card"><span class="muted">New contacts to import</span><b>{{ '{:,}'.format(total) }}</b></div>
+  <div class="stat-card"><span class="muted">First send</span><b style="font-size:22px">{{ (job['items']|map(attribute='date')|min) if job['items'] else '—' }}</b></div>
+  <div class="stat-card"><span class="muted">From</span><b style="font-size:20px">{{ job.sender or '—' }}</b></div>
+</div>
+
+<section class="card" aria-labelledby="plan-h">
+  <h2 id="plan-h">What will be created in TrueDialog</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Send</th><th>From</th><th>Type</th><th>Campaign</th><th>List</th><th class="num">Contacts</th><th>Exclude</th></tr></thead>
+    <tbody>{% for it in job['items'] %}
+      <tr><td style="white-space:nowrap">{{ it.date }}<br><span class="muted">{{ it.time or job.time }} {{ 'PKT' if (it.tz or job.tz)=='Asia/Karachi' else (it.tz or job.tz) }}</span></td>
+      <td>{{ it.sender or job.sender }}<br><span class="muted">{{ it.channel or job.channel }}</span></td>
+      <td><span class="pill {{ 'ok' if it.kind=='initial' else 'info' }}">{{ it.kind|capitalize }}</span></td>
+      <td class="name">{{ it.campaign_name }}</td>
+      <td>{{ it.list_name }}<br><span class="muted">{{ 'new list from CSV' if it.kind=='initial' else 'existing list' }}</span></td>
+      <td class="num">{{ it.count or '' }}</td>
+      <td>{% if it.exclude %}{% for x in settings.exclude_lists if x.id in it.exclude %}{{ x.name }}{% else %}{{ it.exclude|join(', ') }}{% endfor %}{% else %}—{% endif %}</td></tr>
+      <tr><td></td><td colspan="6" class="muted" style="padding-top:0">"{{ it.message or (job.message if it.kind == job.kind else job.fu_message) }}"</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+
+{% if not problems or problems == ['Tick the box and type YES to schedule.'] %}
+<form method="post" action="{{ url_for('start', job_id=job.id) }}" class="card dark" aria-labelledby="go-h">
+  <h2 id="go-h" style="color:#f4f2f0">Confirm</h2>
+  <label class="check"><input type="checkbox" name="confirm"> I checked the numbers, dates, lists and messages.</label>
+  <div class="row">
+    <label class="inline">Type YES <input type="text" name="yes" autocomplete="off" placeholder="YES" style="width:120px"></label>
+    <button class="btn primary" type="submit">Schedule {{ job['items']|length }} campaign(s)</button>
+    <a class="btn ghost" href="javascript:history.back()">Back</a>
+  </div>
+  <span class="k">Pushes are scheduled only (never sent now) and can be cancelled on the Scheduled page.</span>
+</form>
+{% else %}
+<div class="row"><a class="btn ghost" href="javascript:history.back()">Go back and fix</a></div>
+{% endif %}
+{% endblock %}

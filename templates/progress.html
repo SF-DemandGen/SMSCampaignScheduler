@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Progress{% endblock %}
+{% block content %}
+<header>
+  <h1>Scheduling {{ job['items']|length }} campaign(s)</h1>
+  <p class="lead">You can leave this page and come back. Keep the black dashboard window open.</p>
+</header>
+
+<section class="card dark" aria-label="Overall">
+  <span class="stat" id="count">…</span>
+  <div class="bar" role="progressbar" aria-label="Campaigns done" aria-valuemin="0" aria-valuemax="{{ job['items']|length }}" id="barwrap"><div id="bar" style="width:0%"></div></div>
+  <span id="summary">Starting…</span>
+</section>
+
+<section class="card" aria-labelledby="each-h">
+  <h2 id="each-h">Each campaign</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Type</th><th>Campaign</th><th>List</th><th>Status</th><th>Push ID</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div id="errs" style="display:flex;flex-direction:column;gap:8px"></div>
+  <form method="post" action="{{ url_for('retry', job_id=job.id) }}" id="retryForm" hidden>
+    <button class="btn ghost" type="submit">Retry the failed ones</button>
+  </form>
+</section>
+<div class="row"><a class="btn primary" href="{{ url_for('scheduled') }}">See scheduled pushes</a><a class="btn ghost" href="{{ url_for('home') }}">Back to Schedule</a></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function poll(){
+    fetch('{{ url_for("api_job", job_id=job.id) }}').then(function(r){return r.json();}).then(function(j){
+      var n=j.items.length, done=j.items.filter(function(i){return i.status==='done';}).length,
+          err=j.items.filter(function(i){return i.status==='error';}).length;
+      document.getElementById('count').textContent=done+' of '+n+' done';
+      document.getElementById('bar').style.width=(n?done/n*100:0)+'%';
+      document.getElementById('barwrap').setAttribute('aria-valuenow',done);
+      document.getElementById('summary').textContent=j.status==='running'?'Working…'+(err?' · '+err+' need a retry':''):(err?err+' need a retry':'All done.');
+      var cls={done:'ok',running:'info',error:'warn',waiting:''};
+      document.getElementById('rows').innerHTML=j.items.map(function(i){
+        var k=i.kind||j.kind;
+        return '<tr><td><span class="pill '+(k==='initial'?'ok':'info')+'">'+esc(k.charAt(0).toUpperCase()+k.slice(1))+'</span></td><td class="name">'+esc(i.campaign_name)+'</td><td>'+esc(i.list_name)+'</td><td><span class="pill '+(cls[i.status]||'')+'">'+esc(i.step)+'</span></td><td>'+esc(i.push_id||'')+'</td></tr>';
+      }).join('');
+      document.getElementById('errs').innerHTML=j.items.filter(function(i){return i.error;}).map(function(i){
+        return '<div class="alert warn"><b>'+esc(i.campaign_name)+':</b> '+esc(i.error)+'</div>';}).join('');
+      document.getElementById('retryForm').hidden=!(err && j.status!=='running');
+      if(j.status==='running') setTimeout(poll,2500);
+    }).catch(function(){setTimeout(poll,4000);});
+  }
+  poll();
+})();
+</script>
+{% endblock %}

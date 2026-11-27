@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Plan{% endblock %}
+{% block content %}
+<header>
+  <h1>Plan</h1>
+  <p class="lead">Upload the contacts folder and the schedule sheet. Pick the days, check, schedule.</p>
+</header>
+
+{% for j in running %}
+<div class="alert warn">A job is running ({{ j['items']|length }} campaigns). <a href="{{ url_for('progress', job_id=j['id']) }}"><b>See progress</b></a></div>
+{% endfor %}
+
+<div class="grid2">
+  <form method="post" action="{{ url_for('sheets') }}" enctype="multipart/form-data" class="card" aria-labelledby="c-h">
+    <input type="hidden" name="next" value="{{ url_for('home') }}">
+    <div class="step-head"><span class="num" aria-hidden="true">1</span><h2 id="c-h">Contacts folder</h2></div>
+    <label class="drop" id="dropC">
+      <b>Choose the folder with the CSV files</b>
+      <span class="muted">File name = list name, e.g. "Med Mar MP 8.8 1.1 1 (1) 1.csv"</span>
+      <span class="muted" id="pickedC"></span>
+      <input type="file" name="files" id="filesC" webkitdirectory directory multiple class="sr">
+    </label>
+    <div class="row" style="justify-content:space-between">
+      <a href="{{ url_for('sheets') }}" class="muted"><b>{{ sheet_count }}</b> contact sheets saved →</a>
+      <button class="btn primary" type="submit" id="upC" disabled>Upload folder</button>
+    </div>
+  </form>
+
+  <form method="post" action="{{ url_for('upload_schedule') }}" enctype="multipart/form-data" class="card" aria-labelledby="s-h">
+    <div class="step-head"><span class="num" aria-hidden="true">2</span><h2 id="s-h">Schedule sheet</h2></div>
+    <label class="drop" id="dropS">
+      <b>Choose the SMS campaign schedule</b>
+      <span class="muted">.xlsx with one tab per number, or the tab CSVs, e.g. "…(TD Med Opera).csv"</span>
+      <span class="muted" id="pickedS"></span>
+      <input type="file" name="schedule" id="filesS" multiple accept=".xlsx,.csv" class="sr">
+    </label>
+    <div class="row" style="justify-content:space-between">
+      <span class="muted">{% if uploaded %}Loaded {{ uploaded[:16]|replace('T',' ') }}{% else %}Not loaded yet{% endif %}</span>
+      <button class="btn primary" type="submit" id="upS" disabled>Load schedule</button>
+    </div>
+  </form>
+</div>
+
+{% if tabs %}
+<section class="card" aria-labelledby="t-h">
+  <div class="row" style="justify-content:space-between">
+    <h2 id="t-h">Sending numbers in the sheet ({{ tabs|length }})</h2>
+    <form method="post" action="{{ url_for('clear_schedule') }}" onsubmit="return confirm('Remove the loaded schedule from the dashboard?');"><button class="link-btn" type="submit">Remove schedule</button></form>
+  </div>
+  <div class="row" style="gap:10px;align-items:stretch">
+    {% for t in tabs %}
+    <div class="tabchip {{ 'on' if tab_filter==t.tab }}">
+      <a href="{{ url_for('home', tab=('' if tab_filter==t.tab else t.tab), **{'from': d_from, 'to': d_to}) }}" style="color:inherit;text-decoration:none">
+        <b>{{ t.name }}</b><br><span>+{{ t.number or '?' }} · {{ t.time or '?' }} PKT · {{ t.events|length }} sends · category {{ t.category }}</span>
+      </a>
+      <details>
+        <summary style="cursor:pointer;font-size:12.5px">Rename</summary>
+        <form method="post" action="{{ url_for('rename_tab') }}" class="row" style="gap:6px;margin-top:6px">
+          <input type="hidden" name="tab" value="{{ t.tab }}">
+          <input type="text" name="name" value="{{ t.name }}" aria-label="Number name, e.g. Med Opera" style="min-height:36px;width:170px">
+          <button class="btn ghost small" type="submit">Save</button>
+        </form>
+      </details>
+    </div>
+    {% endfor %}
+  </div>
+  <span class="muted">The name (e.g. "Med Opera") starts each campaign name; its first word ("Med") picks the message templates.</span>
+</section>
+
+<section class="card" aria-labelledby="p-h">
+  <div class="step-head"><span class="num" aria-hidden="true">3</span><h2 id="p-h">What goes out</h2></div>
+  <form method="get" class="row" style="align-items:flex-end">
+    <input type="hidden" name="tab" value="{{ tab_filter }}">
+    <label>From <input type="date" name="from" value="{{ d_from }}"></label>
+    <label>To <input type="date" name="to" value="{{ d_to }}"></label>
+    <button class="btn ghost small" type="submit">Show</button>
+    <span class="row" style="gap:4px">
+      <a class="link-btn" href="{{ url_for('home', tab=tab_filter, **{'from': d_from, 'to': d_from}) }}">Just {{ d_from }}</a>
+      {% if first_date %}<a class="link-btn" href="{{ url_for('home', tab=tab_filter, **{'from': first_date, 'to': last_date}) }}">Whole sheet ({{ first_date }} → {{ last_date }})</a>{% endif %}
+    </span>
+  </form>
+
+  {% if rows %}
+  <form method="post" action="{{ url_for('plan_review') }}" id="planForm">
+    <input type="hidden" name="from" value="{{ d_from }}"><input type="hidden" name="to" value="{{ d_to }}"><input type="hidden" name="tab" value="{{ tab_filter }}">
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th style="width:40px"><input type="checkbox" id="all" aria-label="Select all ready" style="width:18px;height:18px;accent-color:#072929"></th>
+        <th>Send (PKT)</th><th>From</th><th>Type</th><th>List</th><th>Campaign</th><th>Check</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+        {% set ready = not r.problems and not r.done_push %}
+        <tr class="{{ '' if ready else 'dim' }}">
+          <td><input type="checkbox" name="key" value="{{ r.key }}" data-ready="{{ 1 if ready else 0 }}" {{ 'checked' if ready }} {{ 'disabled' if r.problems or r.done_push }} aria-label="Select {{ r.campaign_name }}" style="width:18px;height:18px;accent-color:#072929"></td>
+          <td style="white-space:nowrap">{{ r.date }}<br><span class="muted">{{ r.time }}</span></td>
+          <td>{{ r.sender }}<br><span class="muted">+{{ r.number }}</span></td>
+          <td><span class="pill {{ 'ok' if r.kind=='initial' else 'info' }}">{{ r.label }}</span></td>
+          <td>{{ r.list_name }}{% if r.count %}<br><span class="muted">{{ r.count }} contacts</span>{% endif %}{% if r.exclude_name %}<br><span class="muted">excl. {{ r.exclude_name }}</span>{% endif %}</td>
+          <td class="name">{{ r.campaign_name }}</td>
+          <td style="min-width:200px">
+            {% if r.done_push %}<span class="pill info">Already scheduled · push {{ r.done_push }}</span>
+            {% elif r.problems %}{% for p in r.problems %}<span class="pill warn" style="margin:0 4px 4px 0">{{ p }}</span>{% endfor %}
+            {% else %}<span class="pill ok">Ready</span>{% endif %}
+            {% for n in r.notes %}<span class="muted" style="display:block;font-size:12.5px">{{ n }}</span>{% endfor %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="actionbar">
+      <span><b id="selCount">0</b> selected · <span class="muted" id="selInfo"></span></span>
+      <button class="btn primary" type="submit" id="goPlan">Review &amp; schedule</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="empty">Nothing in the sheet between {{ d_from }} and {{ d_to }}{% if tab_filter %} for {{ tab_filter }}{% endif %}.{% if first_date %} The sheet runs {{ first_date }} → {{ last_date }}.{% endif %}</div>
+  {% endif %}
+</section>
+{% else %}
+<div class="empty">Load the schedule sheet (step 2) to see what goes out each day.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  function hook(inputId, outId, btnId, dropId){
+    var input=document.getElementById(inputId), out=document.getElementById(outId), btn=document.getElementById(btnId), drop=document.getElementById(dropId);
+    input.onchange=function(){ var fs=Array.from(input.files).filter(function(f){return /\.(csv|xlsx)$/i.test(f.name);}); out.textContent=fs.length?fs.length+' file(s): '+fs.slice(0,3).map(function(f){return f.name;}).join(', ')+(fs.length>3?' …':''):''; btn.disabled=!fs.length; };
+    ['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('over');});});
+    ['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('over');});});
+    drop.addEventListener('drop',function(e){ input.files=e.dataTransfer.files; input.onchange(); });
+  }
+  hook('filesC','pickedC','upC','dropC'); hook('filesS','pickedS','upS','dropS');
+  var boxes=Array.from(document.querySelectorAll('input[name=key]'));
+  function upd(){
+    var sel=boxes.filter(function(b){return b.checked;});
+    var c=document.getElementById('selCount'); if(!c) return;
+    c.textContent=sel.length;
+    var ini=sel.filter(function(b){return b.value.indexOf('|initial|')>0;}).length;
+    document.getElementById('selInfo').textContent=ini+' Initial, '+(sel.length-ini)+' Followup';
+    document.getElementById('goPlan').disabled=!sel.length;
+  }
+  boxes.forEach(function(b){b.addEventListener('change',upd);});
+  var all=document.getElementById('all');
+  if(all){ all.checked=true; all.onchange=function(){ boxes.forEach(function(b){ if(b.dataset.ready==='1'){ b.checked=all.checked; } }); upd(); }; }
+  upd();
+})();
+</script>
+{% endblock %}

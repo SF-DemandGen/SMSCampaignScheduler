@@ -1,0 +1,18 @@
+# secrets - API keys must never go to GitHub
+settings.env
+*.env
+.env*
+
+# contact data (names and phone numbers) and run logs
+data/
+logs/
+input/*.csv
+input/config.json
+
+# local tools and caches
+tools/
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.wrangler/

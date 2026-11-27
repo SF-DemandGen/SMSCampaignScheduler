@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Scheduled pushes{% endblock %}
+{% block content %}
+<header class="row" style="justify-content:space-between;align-items:flex-end">
+  <div>
+    <h1>Scheduled pushes</h1>
+    <p class="lead">Pushes made from this dashboard (and the terminal test). Cancel any push before its send time.</p>
+  </div>
+  <a class="btn primary" href="{{ url_for('new', kind='initial') }}">New campaign</a>
+</header>
+
+<section class="card" aria-label="Pushes">
+  {% if pushes %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Send</th><th>Campaign</th><th>Type</th><th>List</th><th>Exclude</th><th>TrueDialog status</th><th><span class="muted">Action</span></th></tr></thead>
+    <tbody>{% for p in pushes %}
+      <tr>
+        <td>{{ p.date }} {{ p.time }}<br><span class="muted">{{ p.tz }}</span></td>
+        <td class="name">{{ p.campaign_name }}<br><span class="muted">push {{ p.push_id }} · from {{ p.channel }}</span></td>
+        <td><span class="pill {{ 'ok' if p.kind=='initial' else 'info' }}">{{ p.kind|capitalize }}</span></td>
+        <td>{{ p.list_name }}</td>
+        <td>{{ 'Leads List' if p.exclude else '—' }}</td>
+        <td><span class="pill" data-push="{{ p.push_id }}">{{ 'Cancelled' if p.get('cancelled') else 'checking…' }}</span></td>
+        <td>
+          {% if not p.get('cancelled') %}
+          <form method="post" action="{{ url_for('cancel', push_id=p.push_id) }}" onsubmit="var v=prompt('This stops push {{ p.push_id }} ({{ p.campaign_name }}) in TrueDialog.\nType CANCEL to confirm:'); if(v!=='CANCEL'){return false;} this.yes.value=v;">
+            <input type="hidden" name="yes" value="">
+            <button class="btn danger" type="submit">Cancel push</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <p class="muted">Nothing scheduled yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-push]').forEach(function(el){
+  if(el.textContent.trim()==='Cancelled') return;
+  fetch('/api/push/'+el.dataset.push).then(function(r){return r.json();}).then(function(s){
+    var label = s.status==='Active' ? 'Scheduled · '+s.when : (s.status||'unknown');
+    el.textContent = label;
+    el.className = 'pill ' + (s.status==='Active' ? 'ok' : 'warn');
+  });
+});
+</script>
+{% endblock %}
