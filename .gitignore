@@ -2,6 +2,7 @@
 settings.env
 *.env
 .env*
+.dev.vars
 
 # contact data (names and phone numbers) and run logs
 data/

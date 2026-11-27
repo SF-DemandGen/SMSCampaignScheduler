@@ -1,0 +1,18 @@
+{
+  // TrueDialog SMS campaign dashboard on Cloudflare Workers (runs on the free plan: Workers + D1 + Workflows).
+  // Secrets (set with `npx wrangler secret put NAME`, never in this file):
+  //   TD_API_KEY, TD_API_SECRET, DASHBOARD_PASSWORD, SIGNING_SECRET
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "true-dialog-automation",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "assets": { "directory": "./public" },
+  "vars": { "TD_ACCOUNT_ID": "25102" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "td-dashboard", "database_id": "be9458e9-ce4f-4897-b02a-237d93915b72" }
+  ],
+  "workflows": [
+    { "name": "td-schedule-runner", "binding": "RUNNER", "class_name": "ScheduleWorkflow" }
+  ]
+}

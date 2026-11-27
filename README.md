@@ -53,6 +53,26 @@ link and deleted after the import.
 
 Not in the repo (see `.gitignore`): `settings.env`, `data/`, `logs/`, `input/`, `tools/`.
 
-## Next
+## Online version (Cloudflare) — the one in daily use
 
-Move to Cloudflare (Workers + D1 + R2 + Workflows, Cloudflare Access for login), deployed from this repo.
+Folder `cloudflare/`: a Worker (TypeScript) on the Workers **free** plan with D1 (data + contact CSVs) and
+Workflows (background scheduling). Live at `https://true-dialog-automation.shakeelzain04.workers.dev`
+(team password). TrueDialog downloads each contact CSV from a signed link the Worker serves for 15 minutes;
+the link ends in the DB file name, so TrueDialog's Import page shows the original file name.
+
+Safety: pushes are scheduled only (`execute=false`); a job runs once at a time (double clicks start nothing);
+retries resume half-made campaigns instead of making new ones; the **Duplicates** page finds and cancels
+extra copies.
+
+## Set up on another laptop
+
+1. Install **Git**, **Node.js** (LTS) and **VS Code**.
+2. `git clone https://github.com/ZainShakeel/True-Dialog-Automation.git`
+3. `cd True-Dialog-Automation/cloudflare` then `npm install`
+4. `npx wrangler login` (browser opens: Allow) — uses the same Cloudflare account, so the same D1 database,
+   secrets and live dashboard.
+5. Change code, then `npx wrangler deploy` to publish.
+
+Secrets live in Cloudflare, not in this repo. To change one: `npx wrangler secret put NAME`
+(`DASHBOARD_PASSWORD`, `TD_API_KEY`, `TD_API_SECRET`, `SIGNING_SECRET`).
+For the local Python version only, also create `settings.env` by hand (see above).
