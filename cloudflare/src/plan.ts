@@ -49,6 +49,11 @@ export function parseTab(tabName: string, rawRows: unknown[][], timesPm = true) 
   }
   const batchCols: Record<number, string> = {};
   rows[2].forEach((c, i) => { if (/^\d+$/.test(c)) batchCols[i] = c; });
+  // some tabs leave row 3 (batch numbers) empty: then every column with a list name in row 2 is a batch, numbered in order
+  if (!Object.keys(batchCols).length) {
+    let n = 0;
+    (rows[1] || []).forEach((c, i) => { if (i > 0 && c) batchCols[i] = String(++n); });
+  }
   const idx = Object.keys(batchCols).map(Number).sort((a, b) => a - b);
   const names: Record<number, string> = {};
   for (const i of idx) names[i] = rows[1][i] || "";

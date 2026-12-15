@@ -239,8 +239,13 @@ def do_import(td, st):
     else:
         raise RuntimeError(f"import {aid} did not finish in 10 minutes")
     print(f"     status {run['status']}: total {run['totalItems']}, ok {run['processedItems']}, errors {run['erroredItems']}")
-    if run["status"] != "Completed" or run["erroredItems"]:
-        raise RuntimeError(f"import {aid} not clean: {run}")
+    # a few bad rows (bad phone, duplicate...) are left out by TrueDialog; the rest go ahead (same rule as the Worker)
+    ok, bad = run.get("processedItems") or 0, run.get("erroredItems") or 0
+    total = run.get("totalItems") or ok + bad
+    if run["status"] != "Completed" or not ok or (total and bad / total > 0.05):
+        raise RuntimeError(f"import {aid} not usable: {run}")
+    if bad:
+        print(f"     {bad} bad row(s) left out, continuing with {ok} contacts")
     lists = td.get("/contactlist") or []
     match = [l for l in lists if l.get("name") == st["list_name"]]
     if not match:
@@ -251,10 +256,15 @@ def do_import(td, st):
 
 
 def do_campaign(td, st):
+    # campaignSubtypeId 1 = "Two way" in the TrueDialog UI (0 = "Survey"); it can only be set when creating
     dialog = td.post("/campaign", {"subscriptionId": SUBSCRIPTION_ID, "name": st["campaign_name"],
-                                   "campaignTypeId": DIALOG_TYPE})
+                                   "campaignTypeId": DIALOG_TYPE, "campaignSubtypeId": 1})
+    # same order as the TrueDialog UI: dialog -> hidden gateway -> hidden question
+    import random
+    gw = td.post("/campaign", {"subscriptionId": SUBSCRIPTION_ID, "campaignTypeId": 0, "hidden": True,
+                               "name": f"UI_A-{td.acc}_SRVY-{dialog['id']}_CMP--{random.randint(1, 2_000_000_000)}"})
     question = td.post("/campaign", {
-        "subscriptionId": SUBSCRIPTION_ID, "name": "New Question", "campaignTypeId": QUESTION_TYPE,
+        "subscriptionId": SUBSCRIPTION_ID, "name": "New Question", "campaignTypeId": QUESTION_TYPE, "hidden": True,
         "content": {"name": "New Question", "description": "",
                     "templates": [{"languageId": 0, "channelTypeId": 0, "encodingTypeId": 0,
                                    "template": st["message"]}]}})
@@ -270,7 +280,15 @@ def do_campaign(td, st):
             if "-> 500" not in str(e) or attempt == 3:
                 raise
             print(f"     TrueDialog returned 500 linking the question, retrying ({attempt}/3)...")
-    td.post(f"/campaign/{dialog['id']}/dialog", {"firstQuestionId": question["id"]})
+    d0 = td.get(f"/campaign/{dialog['id']}/dialog") or {}
+    if d0.get("firstQuestionId") != question["id"]:
+        try:
+            td.post(f"/campaign/{dialog['id']}/dialog", {"firstQuestionId": question["id"]})
+        except RuntimeError:          # TrueDialog sometimes answers 500 although it saved the link
+            time.sleep(4)
+            if (td.get(f"/campaign/{dialog['id']}/dialog") or {}).get("firstQuestionId") != question["id"]:
+                raise
+    st["_gateway"] = gw["id"]
     # verify it looks like the UI-made campaigns
     q = td.get(f"/campaign/{question['id']}")
     tmpl = td.get(f"/content/{q['contentId']}/template") if q.get("contentId") else []
@@ -279,7 +297,29 @@ def do_campaign(td, st):
     print(f"     campaign {dialog['id']} '{st['campaign_name']}' (question {question['id']}) verified={ok}")
     if not ok:
         raise RuntimeError("campaign did not verify - stopping before any schedule")
+    ensure_reply_handling(td, dialog["id"], question["id"], gateway_id=gw["id"])
     return dialog["id"], question["id"]
+
+
+def ensure_reply_handling(td, dialog_id, question_id, gateway_id=None):
+    """What the TrueDialog UI adds to every two-way campaign so replies count and open a chat:
+    a hidden gateway campaign plus an answer on the question pointing to it with startChat=true."""
+    answers = td.get(f"/campaign/{question_id}/question/answer") or []
+    for a in answers:
+        if a.get("startChat"):
+            return a["nextCampaignId"]
+    import random
+    gw = {"id": gateway_id} if gateway_id else td.post("/campaign", {
+        "subscriptionId": SUBSCRIPTION_ID, "campaignTypeId": 0, "hidden": True,
+        "name": f"UI_A-{td.acc}_SRVY-{dialog_id}_CMP--{random.randint(1, 2_000_000_000)}"})
+    td.post(f"/campaign/{question_id}/question/answer", {
+        "nextCampaignId": gw["id"], "validator": "", "orderingId": 0, "value": None, "label": "New Answer",
+        "description": "New Answer", "startChat": True, "targetAccounts": str(td.acc),
+        "overrideAccountId": False, "reassignAccountId": False})
+    after = td.get(f"/campaign/{question_id}/question/answer") or []
+    if not any(a.get("startChat") and a.get("nextCampaignId") == gw["id"] for a in after):
+        raise RuntimeError("reply handling (answer) did not save")
+    return gw["id"]
 
 
 def do_schedule(td, st, campaign_id, list_id):

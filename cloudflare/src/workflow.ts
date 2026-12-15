@@ -1,5 +1,5 @@
 import { WorkflowEntrypoint, WorkflowEvent, WorkflowStep } from "cloudflare:workers";
-import { TD } from "./td";
+import { TD, checkImport } from "./td";
 import { Env, getJob, saveJob, listJobs, knownLists, listSheets, saveSheet, deleteFile } from "./store";
 import { hmac } from "./util";
 
@@ -8,55 +8,65 @@ import { hmac } from "./util";
 export async function signedFileUrl(env: Env, origin: string, fileId: string, fileName: string, ttlSec = 15 * 60) {
   const exp = Math.floor(Date.now() / 1000) + ttlSec;
   const sig = await hmac(env.SIGNING_SECRET, `${fileId}|${exp}`);
-  const name = fileName.replace(/[\\/?#]/g, "_");
-  return `${origin}/f/${encodeURIComponent(fileId)}/${encodeURIComponent(name)}.csv?e=${exp}&s=${sig}`;
+  const name = fileName.replace(/[\\/?#&=]/g, "_");
+  // no query string: TrueDialog shows everything after the last "/" as the File Name, so keep only the DB name there
+  return `${origin}/f/${encodeURIComponent(fileId)}/${exp}/${sig}/${encodeURIComponent(name)}.csv`;
 }
 
-type Params = { jobId: string; start: number };
-const CHUNK = 15;          // items per workflow instance (keeps each instance well under the free-plan step limit)
-const MAX_POLLS = 40;      // x 15 s = 10 minutes per import
+type Params = { jobId: string; start: number; waits?: number; chain?: string };
+const POLLS_PER_INSTANCE = 6;   // x 20 s = 2 minutes of waiting on an import inside one instance
+const MAX_WAITS = 4;            // then up to 4 fresh instances keep waiting (about 10 minutes in all)
 
-/** Runs one scheduling job in small durable steps that fit the Workers free plan
- *  (10 ms CPU and < 50 subrequests per step). Items run in date order; after CHUNK items the
- *  workflow starts a fresh instance for the rest. A failing item is marked "error" and the rest continue. */
+/** Runs one scheduling job as a chain of very small workflow instances, because the Workers free plan allows
+ *  only 50 subrequests per invocation and every step (also a replayed one) adds to that. Each instance does ONE
+ *  phase of ONE item: an Initial's import (start, wait, find the list), or the campaign + push. Then it starts
+ *  the next instance. A failing item is marked "error" and the rest continue. */
 export class ScheduleWorkflow extends WorkflowEntrypoint<Env, Params> {
   async run(event: WorkflowEvent<Params>, step: WorkflowStep) {
-    const { jobId, start = 0 } = event.payload;
+    const { jobId, start = 0, waits = 0 } = event.payload;
+    const chain = event.payload.chain || event.instanceId;
+    const i = start;
     const total = await step.do("count", async () => ((await getJob(this.env, jobId))?.items.length ?? 0));
-    const end = Math.min(total, start + CHUNK);
 
-    for (let i = start; i < end; i++) {
-      const p = `i${i}`;
-      const first = await step.do(`${p}-start`, () => this.guard(jobId, i, () => this.begin(jobId, i)));
-      if (first.skip || first.failed) continue;
+    // the id is fixed per (chain, item, phase), so a retried step can never start the same instance twice
+    // phase: "a" = item starts, "w<n>" = still waiting on its import, "c" = its campaign + push
+    const next = (idx: number, phase = "a", w = 0) => step.do("next", async () => {
+      const id = `${chain}-i${idx}-${phase}`;
+      try { await this.env.RUNNER.create({ id: id.length > 100 ? id.slice(-100) : id, params: { jobId, start: idx, waits: w, chain } }); }
+      catch (e: any) { if (!/already exists|duplicate/i.test(String(e?.message || e))) throw e; }
+      return idx;
+    });
 
-      if (first.importId) {                         // Initial: wait for TrueDialog to finish the import
-        let run: any = null;
-        for (let n = 0; n < MAX_POLLS && !run; n++) {
-          await step.sleep(`${p}-wait-${n}`, "15 seconds");
-          run = await step.do(`${p}-poll-${n}`, () => new TD(this.env).importStatus(first.importId));
-        }
-        const listed = await step.do(`${p}-list`, () => this.guard(jobId, i, () => this.afterImport(jobId, i, first.importId, run)));
-        if (listed.failed) continue;
-      }
-      const camp = await step.do(`${p}-campaign`, () => this.guard(jobId, i, () => this.campaign(jobId, i)));
-      if (camp.failed) continue;
-      await step.do(`${p}-push`, () => this.guard(jobId, i, () => this.push(jobId, i)));
-    }
-
-    if (end < total) {
-      await step.do("next-chunk", async () => {
-        await this.env.RUNNER.create({ id: `${jobId}-c${end}-${Date.now()}`, params: { jobId, start: end } });
-        return end;
-      });
-    } else {
+    if (i >= total) {
       await step.do("finish", async () => {
         const job = await getJob(this.env, jobId);
         job.status = job.items.some((x: any) => x.status === "error") ? "error" : "done";
         await saveJob(this.env, job);
         return job.status;
       });
+      return;
     }
+
+    const p = `i${i}`;
+    const first = await step.do(`${p}-start`, () => this.guard(jobId, i, () => this.begin(jobId, i)));
+    if (first.skip || first.failed) { await next(i + 1); return; }
+
+    if (first.importId) {                         // Initial: wait for TrueDialog to finish the import
+      let run: any = null;
+      for (let n = 0; n < POLLS_PER_INSTANCE && !run; n++) {
+        await step.sleep(`${p}-wait-${n}`, "20 seconds");
+        run = await step.do(`${p}-poll-${n}`, () => new TD(this.env).importStatus(first.importId));
+      }
+      if (!run && waits < MAX_WAITS) { await next(i, `w${waits + 1}`, waits + 1); return; }   // keep waiting in a fresh instance
+      const listed = await step.do(`${p}-list`, () => this.guard(jobId, i, () => this.afterImport(jobId, i, first.importId, run)));
+      if (listed.failed) await next(i + 1);
+      else await next(i, "c");                    // same item again: its campaign + push run in a fresh instance
+      return;
+    }
+
+    const camp = await step.do(`${p}-campaign`, () => this.guard(jobId, i, () => this.campaign(jobId, i)));
+    if (!camp.failed) await step.do(`${p}-push`, () => this.guard(jobId, i, () => this.push(jobId, i)));
+    await next(i + 1);
   }
 
   async update(jobId: string, i: number, patch: Record<string, unknown>) {
@@ -105,14 +115,17 @@ export class ScheduleWorkflow extends WorkflowEntrypoint<Env, Params> {
 
   async afterImport(jobId: string, i: number, aid: number, run: any) {
     if (!run) throw new Error(`import ${aid} did not finish in 10 minutes`);
-    if (run.status !== "Completed" || run.erroredItems) {
-      throw new Error(`import ${aid} not clean: ${run.status}, ${run.processedItems}/${run.totalItems} ok, ${run.erroredItems} errors`);
-    }
+    const { ok, skipped } = checkImport(aid, run);   // a few bad rows are left out; the rest go ahead
     const job = await getJob(this.env, jobId);
     const it = job.items[i];
-    const lid = await new TD(this.env).findList(it.list_name);
+    // TrueDialog can take a little while to show a new list: look a few times before giving up
+    let lid: number | null = null;
+    for (let n = 0; n < 4 && !lid; n++) {
+      if (n) await new Promise((r) => setTimeout(r, 10_000));
+      lid = await new TD(this.env).findList(it.list_name);
+    }
     if (!lid) throw new Error(`list '${it.list_name}' not found after import`);
-    await this.update(jobId, i, { list_id: lid, imported: run.processedItems });
+    await this.update(jobId, i, { list_id: lid, imported: ok, skipped_rows: skipped, error: null });
     const sheet = (await listSheets(this.env)).find((s) => s.id === it.sheet_id);
     if (sheet) {
       sheet.used = { job: jobId, list_id: lid, date: it.date };

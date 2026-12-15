@@ -9,6 +9,12 @@
   "observability": { "enabled": true },
   "assets": { "directory": "./public" },
   "vars": { "TD_ACCOUNT_ID": "25102" },
+  // own domain (DNS on Cloudflare); the workers.dev address keeps working too
+  "routes": [
+    { "pattern": "sf-sms-automation.com", "custom_domain": true },
+    { "pattern": "www.sf-sms-automation.com", "custom_domain": true }
+  ],
+  "workers_dev": true,
   "d1_databases": [
     { "binding": "DB", "database_name": "td-dashboard", "database_id": "be9458e9-ce4f-4897-b02a-237d93915b72" }
   ],

@@ -73,7 +73,7 @@ export async function saveJob(env: Env, j: any) {
 
 export function allPushes(jobs: any[]) {
   const out: any[] = [];
-  for (const j of jobs) for (const it of j.items) if (it.push_id) out.push({ ...it, job: j.id });
+  for (const j of jobs) for (const it of j.items) if (it.push_id) out.push({ ...it, job: j.id, scheduled_at: j.created });
   return out.sort((a, b) => (a.date + (a.kind === "initial" ? "0" : "1")).localeCompare(b.date + (b.kind === "initial" ? "0" : "1")));
 }
 
@@ -81,7 +81,8 @@ export function knownLists(jobs: any[]) {
   const followed = new Set(jobs.flatMap((j) => j.items).filter((i: any) => i.kind !== "initial" && i.push_id && !i.cancelled).map((i: any) => i.list_id));
   const seen = new Set<number>(); const out: any[] = [];
   for (const j of jobs) for (const it of j.items) {
-    if (it.kind === "initial" && it.list_id && !seen.has(it.list_id)) {
+    // a cancelled Initial's list is not offered to Followups (its messages never went out)
+    if (it.kind === "initial" && it.list_id && !it.cancelled && !seen.has(it.list_id)) {
       seen.add(it.list_id);
       out.push({ list_id: it.list_id, list_name: it.list_name, initial_date: it.date, count: it.count, has_followup: followed.has(it.list_id) });
     }

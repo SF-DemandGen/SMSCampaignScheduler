@@ -1,159 +1,218 @@
 import { esc } from "./util";
 
+const I = (d: string) => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const NAV: [string, string, string][] = [
-  ["/", "Plan", '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>'],
-  ["/sheets", "Sheets", '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>'],
+  ["/", "Home", '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>'],
   ["/scheduled", "Scheduled", '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'],
-  ["/duplicates", "Duplicates", '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'],
   ["/history", "History", '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>'],
-  ["/settings", "Settings", '<circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.2 4.2l2.8 2.8M17 17l2.8 2.8M1 12h4M19 12h4M4.2 19.8 7 17M17 7l2.8-2.8"/>'],
+  ["/duplicates", "Duplicates", '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'],
+  ["/verify", "Verify", '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'],
+  ["/sheets", "Contact files", '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>'],
+  ["/settings", "Settings", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'],
 ];
 
 export function page(o: { title: string; path: string; body: string; msg?: string | null; err?: string | null; scripts?: string; bare?: boolean }) {
-  const nav = NAV.map(([href, label, icon]) =>
-    `<a href="${href}" class="nav ${o.path === href ? "on" : ""}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${label}</a>`).join("");
+  const nav = NAV.map(([href, label, icon], i) =>
+    (i === 1 ? `<div class="nav-label">Track</div>` : i === 4 ? `<div class="nav-label">Manage</div>` : "") +
+    `<a href="${href}" class="nav ${o.path === href ? "on" : ""}" ${o.path === href ? 'aria-current="page"' : ""}>${I(icon)}${label}</a>`).join("");
   const flash = (o.msg ? `<div class="alert ok" role="status">${esc(o.msg)}</div>` : "") + (o.err ? `<div class="alert err" role="alert">${esc(o.err)}</div>` : "");
-  const shell = o.bare ? `<main class="main" style="max-width:440px;margin:10vh auto">${flash}${o.body}</main>` : `
+  const shell = o.bare ? `<main class="main" style="max-width:440px;margin:9vh auto">${flash}${o.body}</main>` : `
 <div class="shell">
   <nav class="side" aria-label="Main">
-    <div class="brand"><div class="brand-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#072929" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
-    <div><div class="brand-name">SMS Campaigns</div><div class="brand-sub">TrueDialog</div></div></div>
+    <div class="brand"><img src="/logo.svg" alt="Software Finder"><span class="brand-sub">SMS Campaigns · TrueDialog</span></div>
+    <div class="nav-label">Plan</div>
     ${nav}
-    <div class="side-foot">Pushes are only scheduled, never sent now.<br><form method="post" action="/logout"><button class="link-btn" style="color:#b4baba;padding:0" type="submit">Log out</button></form></div>
+    <div class="side-foot">
+      <span class="tw-badge">${I('<path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>')}Two-way campaigns</span>
+      <span>Pushes are scheduled only, never sent now.</span>
+      <form method="post" action="/logout"><button class="link-btn" style="color:#b4baba;padding:0" type="submit">Log out</button></form>
+    </div>
   </nav>
   <main class="main">${flash}${o.body}</main>
 </div>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(o.title)} · SMS Campaigns</title>
+<title>${esc(o.title)} · Software Finder SMS</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css"></head><body>${shell}${o.scripts || ""}</body></html>`;
 }
 
-export const pill = (kind: string) => `<span class="pill ${kind === "initial" ? "ok" : "info"}">${esc(kind.charAt(0).toUpperCase() + kind.slice(1))}</span>`;
+export const pill = (kind: string) => `<span class="pill ${kind === "initial" ? "ok" : kind === "followup2" ? "lilac" : "info"}">${esc(kind === "followup2" ? "Followup 2" : kind.charAt(0).toUpperCase() + kind.slice(1))}</span>`;
+export const twoWay = `<span class="pill two" title="Two-way campaign: replies open a chat">⇆ Two-way</span>`;
 
 export function loginPage(err?: string) {
   return page({ title: "Log in", path: "", bare: true, err, body: `
-<form method="post" action="/login" class="card">
-  <h1 style="font-size:28px">SMS Campaigns</h1>
-  <p class="lead" style="margin:0">Enter the team password.</p>
-  <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus style="min-height:46px;border:1px solid #d1d5db;border-radius:12px;padding:9px 12px;font:inherit"></label>
+<form method="post" action="/login" class="card" style="padding:32px">
+  <div style="background:var(--green);border-radius:16px;padding:18px 20px"><img src="/logo.svg" alt="Software Finder" style="height:52px;max-width:100%"></div>
+  <h1 style="font-size:26px">SMS Campaigns</h1>
+  <p class="lead" style="margin:0">Enter the team password to continue.</p>
+  <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
   <button class="btn primary" type="submit">Log in</button>
 </form>` });
 }
 
+const fmtDay = (iso: string) => {
+  const d = new Date(iso + "T00:00:00Z");
+  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+};
+const shortDayG = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const fmtTime = (t: string) => { const [h, m] = t.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+
 export function planPage(d: any) {
-  const tabs = d.tabs.map((t: any) => `
-    <div class="tabchip ${d.tab === t.tab ? "on" : ""}">
-      <a href="/?tab=${encodeURIComponent(d.tab === t.tab ? "" : t.tab)}&from=${d.from}&to=${d.to}" style="color:inherit;text-decoration:none">
-        <b>${esc(t.name)}</b><br><span>+${esc(t.number || "?")} · ${esc(t.time || "?")} PKT · ${t.events.length} sends · category ${esc(t.category)}</span></a>
-      <details><summary style="cursor:pointer;font-size:12.5px">Rename</summary>
-        <form method="post" action="/schedule/rename" class="row" style="gap:6px;margin-top:6px">
-          <input type="hidden" name="tab" value="${esc(t.tab)}">
-          <input type="text" name="name" value="${esc(t.name)}" aria-label="Number name" style="min-height:36px;width:170px">
-          <button class="btn ghost small" type="submit">Save</button></form></details>
-    </div>`).join("");
+  const k = d.kpi || {};
+  const kpis = `
+<section class="grid4" aria-label="Overview">
+  <div class="kpi feature"><span class="k-label">Next send</span><span class="k-value">${k.next ? esc(fmtTime(k.next.time)) : "—"}</span><span class="k-sub">${k.next ? esc(fmtDay(k.next.date)) + " · " + esc(k.next.name) : "Nothing scheduled"}</span></div>
+  <div class="kpi"><span class="k-label">Scheduled pushes</span><span class="k-value">${k.pushes ?? 0}</span><span class="k-sub">waiting to go out</span></div>
+  <div class="kpi"><span class="k-label">Contacts queued</span><span class="k-value">${(k.contacts ?? 0).toLocaleString()}</span><span class="k-sub">in upcoming Initials</span></div>
+  <div class="kpi"><span class="k-label">Sending numbers</span><span class="k-value">${d.tabs.length}</span><span class="k-sub">in the loaded sheet</span></div>
+</section>`;
+  const running = d.running.map((j: any) => `<div class="alert warn">A scheduling run is in progress (${j.items.length} campaigns). <a href="/progress/${j.id}"><b>See progress</b></a></div>`).join("");
+  const mismatch = d.mismatch ? `<div class="alert err" role="alert"><b>The contact files and the schedule sheet don't match.</b> Uploaded files (${esc(d.mismatch.files.join(", "))}${d.sheetCount > 3 ? ", …" : ""}) are not in the loaded schedule (${esc(d.mismatch.tabs.join(", "))}). Load the schedule that belongs to these files.</div>` : "";
+  const fileChips = (d.sheetList || []).slice(0, 8).map((s: any) => `<span class="chip">${esc(s.name)} <b>${Number(s.valid).toLocaleString()}</b></span>`).join("") +
+    ((d.sheetList || []).length > 8 ? `<span class="chip">+${d.sheetList.length - 8} more</span>` : "");
+
+  const isFu = d.mode === "followup";
+  const q = (m: string) => `/?mode=${m}&from=${d.from}&to=${d.to}${d.tab ? "&tab=" + encodeURIComponent(d.tab) : ""}`;
+  const modeSwitch = `
+<section class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px" aria-label="What are you scheduling?">
+  <div><h2 style="font-size:17px">What are you scheduling?</h2><span class="muted">${isFu ? "Followups reuse the list made by their Initial, so no DB files are needed." : "Initials import the DB files and create a new list for each."}</span></div>
+  <div class="seg2" role="tablist" aria-label="Campaign type">
+    <a role="tab" aria-selected="${!isFu}" class="${!isFu ? "on" : ""}" href="${q("initial")}">Initial <span>${d.counts?.initial ?? 0}</span></a>
+    <a role="tab" aria-selected="${isFu}" class="${isFu ? "on" : ""}" href="${q("followup")}">Followup <span>${d.counts?.followup ?? 0}</span></a>
+  </div>
+</section>`;
+  const steps = `
+<div class="${isFu ? "" : "grid2"}">
+  ${isFu ? "" : `<section class="card" aria-labelledby="c-h">
+    <div class="step-head"><span class="num ${d.sheetCount ? "done" : ""}" aria-hidden="true">${d.sheetCount ? "✓" : "1"}</span><h2 id="c-h">DB contact files</h2><span class="step-meta">${d.sheetCount} file(s)</span></div>
+    <label class="drop" id="dropC">
+      <span class="ico">${I('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>')}</span>
+      <b>Choose the DB folder</b>
+      <span class="muted">CSV files · the file name is the list name · a new folder replaces the previous one</span>
+      <span class="muted" id="pickedC" style="font-weight:600;color:var(--green)"></span>
+      <input type="file" id="filesC" webkitdirectory directory multiple class="sr">
+    </label>
+    ${fileChips ? `<div class="chips">${fileChips}</div>` : ""}
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" type="button" id="upC" disabled>Upload folder</button></div>
+  </section>`}
+  <section class="card" aria-labelledby="s-h">
+    <div class="step-head"><span class="num ${d.tabs.length ? "done" : ""}" aria-hidden="true">${d.tabs.length ? "✓" : isFu ? "1" : "2"}</span><h2 id="s-h">Campaign schedule</h2><span class="step-meta">${d.uploaded ? "loaded " + esc(d.uploaded.slice(0, 16).replace("T", " ")) + " UTC" : "not loaded"}</span></div>
+    <label class="drop" id="dropS">
+      <span class="ico">${I('<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="22"/>')}</span>
+      <b>Choose the schedule sheet</b>
+      <span class="muted">.xlsx with one tab per sending number (e.g. "TD HR Mars") · a new sheet replaces the previous one</span>
+      <span class="muted" id="pickedS" style="font-weight:600;color:var(--green)"></span>
+      <input type="file" id="filesS" multiple accept=".xlsx,.csv" class="sr">
+    </label>
+    <div class="row" style="justify-content:space-between">
+      ${d.tabs.length ? `<form method="post" action="/schedule/clear" onsubmit="return confirm('Remove the loaded schedule?');"><button class="link-btn" type="submit">Remove schedule</button></form>` : "<span></span>"}
+      <button class="btn primary" type="button" id="upS" disabled>Load schedule</button>
+    </div>
+  </section>
+</div>`;
+
+  const fu = (d.fuSources || []);
+  const fuRows = fu.map((x: any) => {
+    const open = !x.done.length;
+    const hadFu = x.done.some((s: string) => s.startsWith("followup "));
+    return `<tr class="${open ? "" : "dim"}">
+      <td><input type="checkbox" name="pick" value="${x.list_id}" ${open ? "checked" : ""} aria-label="Followup for ${esc(x.list_name)}" style="width:18px;height:18px;accent-color:#072929"></td>
+      <td><b style="color:var(--green)">${esc(x.list_name)}</b><br><span class="muted">${x.count ? Number(x.count).toLocaleString() + " contacts · " : ""}Initial ${esc(shortDayG(x.date))} ${esc(fmtTime(x.time))}</span></td>
+      <td>${esc(x.sender)}<br><span class="muted">${esc(x.channel)}</span></td>
+      <td><select name="kind_${x.list_id}" aria-label="Type"><option value="followup">Followup</option><option value="followup2" ${hadFu ? "selected" : ""}>Followup 2</option></select></td>
+      <td><input type="date" name="date_${x.list_id}" value="${x.defaultDate}" aria-label="Followup date"></td>
+      <td><input type="time" name="time_${x.list_id}" value="${x.time}" aria-label="Followup time"></td>
+      <td>${x.done.length ? x.done.map((s: string) => `<span class="pill info" style="margin:0 4px 4px 0">${esc(s.replace("followup2", "Followup 2").replace("followup", "Followup"))} scheduled</span>`).join("") : `<span class="pill ok">Ready</span>`}</td></tr>`;
+  }).join("");
+  const fuPanel = d.mode !== "followup" ? "" : `
+<section class="card" aria-labelledby="fu-h">
+  <div class="step-head"><span class="num lime" aria-hidden="true">⇆</span><h2 id="fu-h">Followups for your Initials</h2><span class="step-meta">no sheet or DB file needed</span></div>
+  <p class="muted" style="margin:0">Pick the lists, set the date and time (default: 4 days after the Initial, same time and number) and choose Followup or Followup 2. Leads List is excluded automatically.</p>
+  ${fu.length ? `<form method="post" action="/followup/review" style="display:flex;flex-direction:column;gap:14px">
+    <div class="table-wrap"><table><thead><tr><th style="width:44px"><span class="sr">Pick</span></th><th>Contact list</th><th>From</th><th>Type</th><th>Date</th><th>Time (PKT)</th><th>Status</th></tr></thead><tbody>${fuRows}</tbody></table></div>
+    <div class="actionbar"><span><b>⇆</b> Two-way followups on the existing lists</span><button class="btn primary" type="submit">Review &amp; schedule →</button></div>
+  </form>` : `<div class="empty">No Initials from this dashboard yet. Schedule an Initial first.</div>`}
+</section>`;
   const todo = d.rows.filter((r: any) => !r.done_push);
   const doneCount = d.rows.length - todo.length;
-  const doneNote = doneCount ? `<div class="alert ok">${doneCount} send(s) in these dates are already scheduled — see the <a href="/scheduled"><b>Scheduled</b></a> tab.</div>` : "";
+  let lastDay = "";
   const rows = todo.map((r: any) => {
-    const ready = !r.problems.length && !r.done_push;
-    const check = r.done_push ? `<span class="pill info">Already scheduled · push ${r.done_push}</span>`
-      : r.problems.length ? r.problems.map((p: string) => `<span class="pill warn" style="margin:0 4px 4px 0">${esc(p)}</span>`).join("")
-      : `<span class="pill ok">Ready</span>`;
-    return `<tr class="${ready ? "" : "dim"}">
+    const ready = !r.problems.length;
+    const check = r.problems.length ? r.problems.map((p: string) => `<span class="pill warn" style="margin:0 4px 4px 0">${esc(p)}</span>`).join("") : `<span class="pill ok">✓ Ready</span>`;
+    const day = r.date !== lastDay ? `<tr class="day"><td colspan="7">${esc(fmtDay(r.date))}</td></tr>` : "";
+    lastDay = r.date;
+    return day + `<tr class="${ready ? "" : "dim"}">
       <td><input type="checkbox" name="key" value="${esc(r.key)}" data-ready="${ready ? 1 : 0}" ${ready ? "checked" : "disabled"} aria-label="Select ${esc(r.campaign_name)}" style="width:18px;height:18px;accent-color:#072929"></td>
-      <td style="white-space:nowrap">${r.date}<br><span class="muted">${r.time}</span></td>
-      <td>${esc(r.sender)}<br><span class="muted">+${esc(r.number)}</span></td>
-      <td>${pill(r.kind)}</td>
-      <td>${esc(r.list_name)}${r.count ? `<br><span class="muted">${r.count} contacts</span>` : ""}${r.exclude_name ? `<br><span class="muted">excl. ${esc(r.exclude_name)}</span>` : ""}</td>
+      <td style="white-space:nowrap"><b style="color:var(--green)">${esc(fmtTime(r.time))}</b><br><span class="muted">PKT</span></td>
+      <td><b style="color:var(--green)">${esc(r.sender)}</b><br><span class="muted">+${esc(r.number)}</span></td>
+      <td>${pill(r.kind)}<br><span style="display:inline-block;margin-top:6px">${twoWay}</span></td>
+      <td>${esc(r.list_name)}${r.count ? `<br><span class="muted">${Number(r.count).toLocaleString()} contacts</span>` : ""}${r.exclude_name ? `<br><span class="muted">excl. ${esc(r.exclude_name)}</span>` : ""}</td>
       <td class="name">${esc(r.campaign_name)}</td>
-      <td style="min-width:200px">${check}${r.notes.map((n: string) => `<span class="muted" style="display:block;font-size:12.5px">${esc(n)}</span>`).join("")}</td></tr>`;
+      <td style="min-width:210px">${check}${r.notes.map((n: string) => `<span class="muted" style="display:block;font-size:12.5px">${esc(n)}</span>`).join("")}</td></tr>`;
   }).join("");
-  const running = d.running.map((j: any) => `<div class="alert warn">A job is running (${j.items.length} campaigns). <a href="/progress/${j.id}"><b>See progress</b></a></div>`).join("");
-  const body = `
-<header><h1>Plan</h1><p class="lead">Upload the contacts folder and the schedule sheet. Pick the days, check, schedule.</p></header>
-${running}
-<div class="grid2">
-  <section class="card" aria-labelledby="c-h">
-    <div class="step-head"><span class="num" aria-hidden="true">1</span><h2 id="c-h">Contacts folder</h2></div>
-    <label class="drop" id="dropC"><b>Choose the folder with the CSV files</b>
-      <span class="muted">File name = list name, e.g. "Med Mar MP 8.8 1.1 1 (1) 1.csv"</span>
-      <span class="muted" id="pickedC"></span>
-      <input type="file" id="filesC" webkitdirectory directory multiple class="sr"></label>
-    <div class="row" style="justify-content:space-between">
-      <a href="/sheets" class="muted"><b>${d.sheetCount}</b> contact sheets saved →</a>
-      <button class="btn primary" type="button" id="upC" disabled>Upload folder</button></div>
-  </section>
-  <section class="card" aria-labelledby="s-h">
-    <div class="step-head"><span class="num" aria-hidden="true">2</span><h2 id="s-h">Schedule sheet</h2></div>
-    <label class="drop" id="dropS"><b>Choose the SMS campaign schedule</b>
-      <span class="muted">.xlsx with one tab per number, or the tab CSVs, e.g. "…(TD Med Opera).csv"</span>
-      <span class="muted" id="pickedS"></span>
-      <input type="file" id="filesS" multiple accept=".xlsx,.csv" class="sr"></label>
-    <div class="row" style="justify-content:space-between">
-      <span class="muted">${d.uploaded ? "Loaded " + esc(d.uploaded.slice(0, 16).replace("T", " ")) + " UTC" : "Not loaded yet"}</span>
-      <button class="btn primary" type="button" id="upS" disabled>Load schedule</button></div>
-  </section>
-</div>
-${d.tabs.length ? `
-<section class="card" aria-labelledby="t-h">
-  <div class="row" style="justify-content:space-between"><h2 id="t-h">Sending numbers in the sheet (${d.tabs.length})</h2>
-    <form method="post" action="/schedule/clear" onsubmit="return confirm('Remove the loaded schedule from the dashboard?');"><button class="link-btn" type="submit">Remove schedule</button></form></div>
-  <div class="row" style="gap:10px;align-items:stretch">${tabs}</div>
-  <span class="muted">The name (e.g. "Med Opera") starts each campaign name; its first word ("Med") picks the message templates.</span>
-</section>
+
+  const review = !d.tabs.length ? `<section class="card"><div class="empty">Load the campaign schedule (step 2) to see what goes out.</div></section>` : `
 <section class="card" aria-labelledby="p-h">
-  <div class="step-head"><span class="num" aria-hidden="true">3</span><h2 id="p-h">What goes out</h2></div>
+  <div class="step-head"><span class="num" aria-hidden="true">${isFu ? "2" : "3"}</span><h2 id="p-h">Review ${isFu ? "followups" : "initials"}</h2>
+    <span class="step-meta">${todo.filter((r: any) => !r.problems.length).length} ready · ${todo.filter((r: any) => r.problems.length).length} need attention</span></div>
   <form method="get" class="row" style="align-items:flex-end">
-    <input type="hidden" name="tab" value="${esc(d.tab)}">
+    <input type="hidden" name="tab" value="${esc(d.tab)}"><input type="hidden" name="mode" value="${d.mode}">
     <label>From <input type="date" name="from" value="${d.from}"></label>
     <label>To <input type="date" name="to" value="${d.to}"></label>
     <button class="btn ghost small" type="submit">Show</button>
-    ${d.first ? `<a class="link-btn" href="/?tab=${encodeURIComponent(d.tab)}&from=${d.first}&to=${d.last}">Whole sheet (${d.first} → ${d.last})</a>` : ""}
+    ${d.first ? `<a class="link-btn" href="/?mode=${d.mode}&tab=${encodeURIComponent(d.tab)}&from=${d.first}&to=${d.last}">Whole sheet</a>` : ""}
   </form>
-  ${doneNote}
+  ${doneCount ? `<div class="alert ok">${doneCount} send(s) in these dates are already scheduled — see <a href="/scheduled"><b>Scheduled</b></a>.</div>` : ""}
   ${todo.length ? `
-  <form method="post" action="/plan/review">
+  <form method="post" action="/plan/review" style="display:flex;flex-direction:column;gap:14px">
     <input type="hidden" name="from" value="${d.from}"><input type="hidden" name="to" value="${d.to}"><input type="hidden" name="tab" value="${esc(d.tab)}">
     <div class="table-wrap"><table>
-      <thead><tr><th style="width:40px"><input type="checkbox" id="all" checked aria-label="Select all ready" style="width:18px;height:18px;accent-color:#072929"></th>
-      <th>Send (PKT)</th><th>From</th><th>Type</th><th>List</th><th>Campaign</th><th>Check</th></tr></thead>
+      <thead><tr><th style="width:44px"><input type="checkbox" id="all" checked aria-label="Select all ready" style="width:18px;height:18px;accent-color:#072929"></th>
+      <th>Time</th><th>From</th><th>Type</th><th>Contact list</th><th>Campaign</th><th>Check</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
-    <div class="actionbar"><span><b id="selCount">0</b> selected · <span class="muted" id="selInfo"></span></span>
-      <button class="btn primary" type="submit" id="goPlan">Review &amp; schedule</button></div>
-  </form>` : `<div class="empty">${doneCount ? "Nothing left to schedule" : "Nothing in the sheet"} between ${d.from} and ${d.to}.${d.first ? ` The sheet runs ${d.first} → ${d.last}.` : ""}</div>`}
-</section>` : `<div class="empty">Load the schedule sheet (step 2) to see what goes out each day.</div>`}`;
+    <div class="actionbar"><span><b id="selCount">0</b> selected <span class="muted" id="selInfo"></span></span>
+      <button class="btn primary" type="submit" id="goPlan">Review &amp; schedule →</button></div>
+  </form>` : `<div class="empty">${doneCount ? "Nothing left to schedule" : `No ${isFu ? "followups" : "initials"} in the sheet`} between ${d.from} and ${d.to}.${d.first ? ` The sheet runs ${d.first} → ${d.last}.` : ""}</div>`}
+</section>`;
+
+  const body = `
+<div class="topbar">
+  <div><h1>Schedule campaigns</h1><p class="lead">Add the DB folder and the campaign sheet, review, and schedule. Every campaign is created as a two-way campaign.</p></div>
+  <span class="conn"><i aria-hidden="true"></i>TrueDialog connected · Software Finder</span>
+</div>
+${running}${isFu ? "" : mismatch}${kpis}${modeSwitch}${steps}${review}`;
   const scripts = `
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 (function(){
   function hook(inputId,outId,btnId,dropId){var input=document.getElementById(inputId),out=document.getElementById(outId),btn=document.getElementById(btnId),drop=document.getElementById(dropId);
-    input.onchange=function(){var fs=files(input);out.textContent=fs.length?fs.length+' file(s): '+fs.slice(0,3).map(function(f){return f.name;}).join(', ')+(fs.length>3?' …':''):'';btn.disabled=!fs.length;};
+    input.onchange=function(){var fs=files(input);out.textContent=fs.length?fs.length+' file(s) selected':'';btn.disabled=!fs.length;};
     ['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('over');});});
     ['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('over');});});
     drop.addEventListener('drop',function(e){input.files=e.dataTransfer.files;input.onchange();});}
   function files(input){return Array.from(input.files).filter(function(f){return /\\.(csv|xlsx)$/i.test(f.name);});}
-  hook('filesC','pickedC','upC','dropC'); hook('filesS','pickedS','upS','dropS');
-  document.getElementById('upC').onclick=async function(){var btn=this,fs=files(document.getElementById('filesC')),out=document.getElementById('pickedC'),bad=[];btn.disabled=true;
-    for(var i=0;i<fs.length;i++){out.textContent='Uploading '+(i+1)+' / '+fs.length+': '+fs[i].name;var fd=new FormData();fd.append('file',fs[i]);
+  if(document.getElementById('filesC')){hook('filesC','pickedC','upC','dropC');} hook('filesS','pickedS','upS','dropS');
+  if(document.getElementById('upC'))document.getElementById('upC').onclick=async function(){var btn=this,fs=files(document.getElementById('filesC')),out=document.getElementById('pickedC'),bad=[];btn.disabled=true;var rs=await fetch('/api/sheets/reset',{method:'POST'});if(!rs.ok){location.href='/?err='+encodeURIComponent(await rs.text());return;}
+    for(var i=0;i<fs.length;i++){out.textContent='Uploading '+(i+1)+' of '+fs.length+' · '+fs[i].name;var fd=new FormData();fd.append('file',fs[i]);
       var r=await fetch('/api/sheets',{method:'POST',body:fd});if(!r.ok){bad.push(fs[i].name+': '+(await r.text()));}}
-    location.href='/?msg='+encodeURIComponent('Uploaded '+(fs.length-bad.length)+' sheet(s)')+(bad.length?'&err='+encodeURIComponent(bad.join(' | ')):'');};
-  document.getElementById('upS').onclick=async function(){var fs=files(document.getElementById('filesS')),tabs=[];this.disabled=true;
+    location.href='/?msg='+encodeURIComponent('Uploaded '+(fs.length-bad.length)+' contact file(s)')+(bad.length?'&err='+encodeURIComponent(bad.join(' | ')):'');};
+  document.getElementById('upS').onclick=async function(){var fs=files(document.getElementById('filesS')),tabs=[];this.disabled=true;document.getElementById('pickedS').textContent='Reading the sheet…';
     for(var i=0;i<fs.length;i++){var f=fs[i],buf=await f.arrayBuffer(),wb=XLSX.read(buf,{type:'array',cellDates:true});
       wb.SheetNames.forEach(function(n){var rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,dateNF:'m/d/yyyy',defval:''});
         tabs.push({filename:f.name,sheet:n,isCsv:/\\.csv$/i.test(f.name),rows:rows});});}
     var r=await fetch('/api/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tabs:tabs})});
-    var t=await r.text();location.href='/?'+(r.ok?'msg=':'err=')+encodeURIComponent(t);};
+    var t=await r.text();location.href='/?mode=${d.mode}&'+(r.ok?'msg=':'err=')+encodeURIComponent(t);};
   var boxes=Array.from(document.querySelectorAll('input[name=key]'));
   function upd(){var c=document.getElementById('selCount');if(!c)return;var sel=boxes.filter(function(b){return b.checked;});c.textContent=sel.length;
-    var ini=sel.filter(function(b){return b.value.indexOf('|initial|')>0;}).length;document.getElementById('selInfo').textContent=ini+' Initial, '+(sel.length-ini)+' Followup';document.getElementById('goPlan').disabled=!sel.length;}
+    var ini=sel.filter(function(b){return b.value.indexOf('|initial|')>0;}).length;document.getElementById('selInfo').textContent='· '+ini+' Initial, '+(sel.length-ini)+' Followup';document.getElementById('goPlan').disabled=!sel.length;}
   boxes.forEach(function(b){b.addEventListener('change',upd);});
   var all=document.getElementById('all');if(all){all.onchange=function(){boxes.forEach(function(b){if(b.dataset.ready==='1'){b.checked=all.checked;}});upd();};}
   upd();
 })();
 </script>`;
-  return page({ title: "Plan", path: "/", body, msg: d.msg, err: d.err, scripts });
+  return page({ title: "Home", path: "/", body, msg: d.msg, err: d.err, scripts });
 }
 
 export function sheetsPage(sheets: any[], msg?: string | null, err?: string | null) {
@@ -171,20 +230,20 @@ ${sheets.length ? `<div class="table-wrap"><table><thead><tr><th>Sheet / list na
 </section>` });
 }
 
-export function reviewPage(job: any, problems: string[], settings: any) {
+export function reviewPage(job: any, problems: string[], settings: any, savedMsg?: string) {
   const ini = job.items.filter((i: any) => i.kind === "initial");
   const total = ini.reduce((a: number, i: any) => a + (i.count || 0), 0);
   const exName = (ids: number[]) => ids?.length ? ids.map((id) => settings.exclude_lists.find((x: any) => x.id === id)?.name || id).join(", ") : "—";
-  const rows = job.items.map((it: any) => `
-    <tr><td style="white-space:nowrap">${it.date}<br><span class="muted">${it.time} PKT</span></td>
-    <td>${esc(it.sender)}<br><span class="muted">${esc(it.channel)}</span></td><td>${pill(it.kind)}</td>
+  const rows = job.items.map((it: any, idx: number) => `
+    <tr><td style="white-space:nowrap">${it.date}<br><input type="time" name="time_${idx}" value="${esc(it.time)}" style="margin-top:4px;width:110px" aria-label="Time for ${esc(it.campaign_name)}"><div class="muted" style="font-size:11px">PKT</div></td>
+    <td>${esc(it.sender)}<br><span class="muted">${esc(it.channel)}</span></td><td>${pill(it.kind)}<br><span style="display:inline-block;margin-top:6px">${twoWay}</span></td>
     <td class="name">${esc(it.campaign_name)}</td>
     <td>${esc(it.list_name)}<br><span class="muted">${it.kind === "initial" ? "new list from CSV" : "existing list"}</span></td>
     <td class="num">${it.count || ""}</td><td>${esc(exName(it.exclude))}</td></tr>
-    <tr><td></td><td colspan="6" class="muted" style="padding-top:0">"${esc(it.message)}"</td></tr>`).join("");
+    <tr><td></td><td colspan="6" style="padding-top:0"><textarea name="msg_${idx}" rows="2" style="width:100%;font-family:inherit;font-size:13.5px;padding:6px 8px;border-radius:8px;border:1px solid #d8d8d6" aria-label="Message for ${esc(it.campaign_name)}">${esc(it.message)}</textarea></td></tr>`).join("");
   const blocking = problems.filter((p) => p !== "Tick the box and type YES to schedule.");
-  return page({ title: "Review", path: "", body: `
-<header><h1>Check before you schedule</h1><p class="lead">${job.items.length} campaign(s). Nothing is created in TrueDialog until you confirm below.</p></header>
+  return page({ title: "Review", path: "", msg: savedMsg, body: `
+<header><h1>Check before you schedule</h1><p class="lead">${job.items.length} campaign(s). Nothing is created in TrueDialog until you confirm below. You can edit the time or message below, then save before scheduling.</p></header>
 ${problems.map((p) => `<div class="alert err">${esc(p)}</div>`).join("")}
 <div class="grid4">
   <div class="stat-card"><span class="muted">Campaigns</span><b>${job.items.length}</b><span class="muted">${ini.length} Initial · ${job.items.length - ini.length} Followup</span></div>
@@ -192,8 +251,12 @@ ${problems.map((p) => `<div class="alert err">${esc(p)}</div>`).join("")}
   <div class="stat-card"><span class="muted">First send</span><b style="font-size:22px">${job.items.map((i: any) => i.date).sort()[0] || "—"}</b></div>
   <div class="stat-card"><span class="muted">From</span><b style="font-size:20px">${esc(job.sender || "—")}</b></div>
 </div>
+<form method="post" action="/plan/edit/${job.id}">
 <section class="card"><h2>What will be created in TrueDialog</h2>
-<div class="table-wrap"><table><thead><tr><th>Send</th><th>From</th><th>Type</th><th>Campaign</th><th>List</th><th class="num">Contacts</th><th>Exclude</th></tr></thead><tbody>${rows}</tbody></table></div></section>
+<div class="table-wrap"><table><thead><tr><th>Send</th><th>From</th><th>Type</th><th>Campaign</th><th>List</th><th class="num">Contacts</th><th>Exclude</th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" type="submit">Save time/message changes</button></div>
+</section>
+</form>
 ${!blocking.length ? `
 <form method="post" action="/run/${job.id}" class="card dark" onsubmit="var b=this.querySelector('button[type=submit]');if(b.dataset.sent){return false;}b.dataset.sent=1;b.textContent='Starting…';"><h2 style="color:#f4f2f0">Confirm</h2>
   <label class="check"><input type="checkbox" name="confirm"> I checked the numbers, dates, lists and messages.</label>
@@ -222,35 +285,58 @@ function poll(){fetch('/api/job/${job.id}').then(function(r){return r.json();}).
   document.getElementById('barwrap').setAttribute('aria-valuenow',done);
   document.getElementById('summary').textContent=j.status==='running'?'Working…'+(err?' · '+err+' need a retry':''):(err?err+' need a retry':'All done.');
   var cls={done:'ok',running:'info',error:'warn',waiting:''};
-  document.getElementById('rows').innerHTML=j.items.map(function(i){var k=i.kind;return '<tr><td><span class="pill '+(k==='initial'?'ok':'info')+'">'+esc(k.charAt(0).toUpperCase()+k.slice(1))+'</span></td><td class="name">'+esc(i.campaign_name)+'</td><td>'+esc(i.list_name)+'</td><td><span class="pill '+(cls[i.status]||'')+'">'+esc(i.step)+'</span></td><td>'+esc(i.push_id||'')+'</td></tr>';}).join('');
+  document.getElementById('rows').innerHTML=j.items.map(function(i){var k=i.kind;return '<tr><td><span class="pill '+(k==='initial'?'ok':'info')+'">'+esc(k.charAt(0).toUpperCase()+k.slice(1))+'</span></td><td class="name">'+esc(i.campaign_name)+'</td><td>'+esc(i.list_name)+(i.skipped_rows?'<div class="muted" style="font-size:12px">'+esc(Number(i.imported||0).toLocaleString())+' imported · '+esc(i.skipped_rows)+' bad row(s) left out</div>':'')+'</td><td><span class="pill '+(cls[i.status]||'')+'">'+esc(i.step)+'</span></td><td>'+esc(i.push_id||'')+'</td></tr>';}).join('');
   document.getElementById('errs').innerHTML=j.items.filter(function(i){return i.error;}).map(function(i){return '<div class="alert warn"><b>'+esc(i.campaign_name)+':</b> '+esc(i.error)+'</div>';}).join('');
   document.getElementById('retryForm').hidden=!(err&&j.status!=='running');if(j.status==='running')setTimeout(poll,3000);
 }).catch(function(){setTimeout(poll,5000);});}poll();})();
 </script>` });
 }
 
-export function scheduledPage(pushes: any[], msg?: string | null, err?: string | null) {
-  const nCancelled = pushes.filter((p) => p.cancelled).length;
-  const rows = pushes.map((p) => `<tr ${p.cancelled ? 'class="dim cancelled-row" hidden' : ""}>
-    <td>${p.date} ${p.time}<br><span class="muted">${esc(p.tz)}</span></td>
-    <td class="name">${esc(p.campaign_name)}<br><span class="muted">push ${p.push_id} · from ${esc(p.channel)}</span></td>
-    <td>${pill(p.kind)}</td><td>${esc(p.list_name)}</td><td>${p.exclude?.length ? "Leads List" : "—"}</td>
-    <td><span class="pill" data-push="${p.push_id}">${p.cancelled ? "Cancelled" : "checking…"}</span></td>
-    <td>${p.cancelled ? "" : `<form method="post" action="/cancel/${p.push_id}" onsubmit="var v=prompt('This stops push ${p.push_id} (${esc(p.campaign_name)}) in TrueDialog.\\nType CANCEL to confirm:');if(v!=='CANCEL'){return false;}this.yes.value=v;"><input type="hidden" name="yes" value=""><button class="btn danger" type="submit">Cancel push</button></form>`}</td></tr>`).join("");
+/** Scheduled tab: only pushes that have not gone out yet, grouped by day. Past ones live in History. */
+export function scheduledPage(pushes: any[], nowKey: string, msg?: string | null, err?: string | null) {
+  const up = pushes.filter((p) => !p.cancelled && `${p.date}T${p.time}` > nowKey)
+    .sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
+  // group by the day it was scheduled (PKT), newest scheduling day first; inside a day, by send time
+  const schedDay = (p: any) => {
+    const t = new Date(String(p.scheduled_at || "") + "Z").getTime();
+    return Number.isFinite(t) ? new Date(t + 5 * 3600_000).toISOString().slice(0, 10) : p.date;
+  };
+  const grouped = [...up].sort((a, b) => schedDay(b).localeCompare(schedDay(a)) || `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
+  const shortDay = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const contacts = up.filter((p) => p.kind === "initial").reduce((a, p) => a + (p.count || 0), 0);
+  let last = "";
+  const rows = grouped.map((p) => {
+    const sd = schedDay(p);
+    const day = sd !== last ? `<tr class="day"><td colspan="7">Scheduled on ${esc(fmtDay(sd))}</td></tr>` : "";
+    last = sd;
+    return day + `<tr>
+      <td style="white-space:nowrap"><b style="color:var(--green)">${esc(fmtTime(p.time))}</b><br><span class="muted">${esc(shortDay(p.date))} · PKT</span></td>
+      <td class="name">${esc(p.campaign_name)}<br><span class="muted" style="font-weight:400">push ${p.push_id}</span></td>
+      <td>${pill(p.kind)}<br><span style="display:inline-block;margin-top:6px">${twoWay}</span></td>
+      <td>${esc(p.sender || "")}<br><span class="muted">${esc(p.channel)}</span></td>
+      <td>${esc(p.list_name)}${p.count ? `<br><span class="muted">${Number(p.count).toLocaleString()} contacts</span>` : ""}${p.exclude?.length ? `<br><span class="muted">excl. Leads List</span>` : ""}</td>
+      <td><span class="pill" data-push="${p.push_id}">checking…</span></td>
+      <td style="text-align:right"><form method="post" action="/cancel/${p.push_id}" onsubmit="var v=prompt('Cancel push ${p.push_id} (${esc(p.campaign_name)}) in TrueDialog?\\nType CANCEL to confirm:');if(v!=='CANCEL'){return false;}this.yes.value=v;"><input type="hidden" name="yes" value=""><button class="btn danger" type="submit">Cancel</button></form></td></tr>`;
+  }).join("");
+  const next = up[0];
   return page({ title: "Scheduled", path: "/scheduled", msg, err, body: `
-<header class="row" style="justify-content:space-between;align-items:flex-end"><div><h1>Scheduled pushes</h1><p class="lead">Pushes made from this dashboard, checked live against TrueDialog. Cancel any push before its send time.</p></div>
-${nCancelled ? `<button class="link-btn" type="button" id="toggleC">Show cancelled (${nCancelled})</button>` : ""}</header>
-<section class="card">${pushes.length ? `<div class="table-wrap"><table><thead><tr><th>Send</th><th>Campaign</th><th>Type</th><th>List</th><th>Exclude</th><th>TrueDialog status</th><th><span class="sr">Action</span></th></tr></thead><tbody>${rows}</tbody></table></div>
-<span class="muted" id="activeCount">${pushes.length - nCancelled} active push(es)</span>` : `<div class="empty">Nothing scheduled yet.</div>`}</section>`,
+<div class="topbar"><div><h1>Scheduled</h1><p class="lead">Campaigns waiting to go out, checked live against TrueDialog. Once a campaign's time passes it moves to History.</p></div>
+<a class="btn ghost small" href="/history">Open history →</a></div>
+<section class="grid4" aria-label="Overview">
+  <div class="kpi feature"><span class="k-label">Next send</span><span class="k-value">${next ? esc(fmtTime(next.time)) : "—"}</span><span class="k-sub">${next ? esc(fmtDay(next.date)) + " · " + esc(next.campaign_name) : "Nothing waiting"}</span></div>
+  <div class="kpi"><span class="k-label">Waiting to send</span><span class="k-value">${up.length}</span><span class="k-sub">scheduled pushes</span></div>
+  <div class="kpi"><span class="k-label">Contacts queued</span><span class="k-value">${contacts.toLocaleString()}</span><span class="k-sub">in upcoming Initials</span></div>
+  <div class="kpi"><span class="k-label">Campaign type</span><span class="k-value" style="font-size:24px">⇆ Two-way</span><span class="k-sub">replies open a chat</span></div>
+</section>
+<section class="card">${up.length ? `<div class="table-wrap"><table><thead><tr><th>Sends at</th><th>Campaign</th><th>Type</th><th>From</th><th>Contact list</th><th>TrueDialog</th><th><span class="sr">Action</span></th></tr></thead><tbody>${rows}</tbody></table></div>`
+  : `<div class="empty">Nothing is waiting to go out. Schedule new campaigns on the <a href="/"><b>Schedule</b></a> tab.</div>`}</section>`,
   scripts: `<script>
 (function(){
-  var t=document.getElementById('toggleC'), shown=false;
-  if(t){t.onclick=function(){shown=!shown;document.querySelectorAll('.cancelled-row').forEach(function(r){r.hidden=!shown;});t.textContent=(shown?'Hide':'Show')+' cancelled (${nCancelled})';};}
-  var els=Array.from(document.querySelectorAll('[data-push]')).filter(function(el){return el.textContent.trim()!=='Cancelled';}), changed=false, left=els.length;
+  var els=Array.from(document.querySelectorAll('[data-push]')), changed=false, left=els.length;
   els.forEach(function(el){
     fetch('/api/push/'+el.dataset.push).then(function(r){return r.json();}).then(function(s){
       if(s.moved_to||s.cancelled){changed=true;}
-      el.textContent=s.status==='Active'?'Scheduled · '+s.when:(s.cancelled?'Cancelled in TrueDialog':(s.status||'unknown'));
+      el.textContent=s.status==='Active'?'✓ Scheduled':(s.cancelled?'Cancelled in TrueDialog':(s.status||'unknown'));
       el.className='pill '+(s.status==='Active'?'ok':'warn');
     }).finally(function(){ if(--left===0 && changed){ location.reload(); } });
   });
@@ -299,23 +385,153 @@ export function duplicatesPage(range: { from: number; to: number } | null, known
 </script>` : "" });
 }
 
-export function historyPage(jobs: any[], stats: any) {
-  const blocks = jobs.map((j) => `
-<section class="card"><div class="row" style="justify-content:space-between"><h2>${esc(j.created.slice(0, 16).replace("T", " "))} UTC · ${j.items.length} campaign(s)</h2>
-<span class="pill ${j.status === "done" ? "ok" : j.status === "error" ? "warn" : "info"}">${esc(j.status)}</span></div>
-<span class="muted"><a href="/progress/${j.id}">details</a></span>
-<div class="table-wrap"><table><thead><tr><th>Send</th><th>Type</th><th>Campaign</th><th>List</th><th class="num">Contacts</th><th>Push ID</th><th>Status</th></tr></thead><tbody>
-${j.items.map((it: any) => `<tr><td>${it.date}</td><td>${pill(it.kind)}</td><td class="name">${esc(it.campaign_name)}</td><td>${esc(it.list_name)}</td><td class="num">${it.count || ""}</td><td>${it.push_id || ""}</td><td>${it.cancelled ? "Cancelled" : esc(it.step)}</td></tr>`).join("")}
-</tbody></table></div></section>`).join("");
+/** Verify tab: confirms every non-cancelled push the dashboard knows about is actually Active in TrueDialog
+ *  (same direct id -> /action-pushCampaign/{id} lookup used to hand-check pushes), grouped by send date. */
+export function verifyPage(pushes: any[], msg?: string | null, err?: string | null) {
+  const byDate = new Map<string, any[]>();
+  for (const p of pushes) { if (!byDate.has(p.date)) byDate.set(p.date, []); byDate.get(p.date)!.push(p); }
+  const dates = [...byDate.keys()].sort();
+  const rows = pushes.map((p) => `<tr data-row="${p.push_id}" data-date="${esc(p.date)}">
+      <td style="white-space:nowrap">${esc(p.date)}<br><span class="muted">${esc(p.time)} PKT</span></td>
+      <td class="name">${esc(p.campaign_name)}<br><span class="muted" style="font-weight:400">push ${p.push_id}</span></td>
+      <td>${pill(p.kind)}</td>
+      <td>${esc(p.sender || "")}</td>
+      <td><span class="pill" data-cell="${p.push_id}">not checked</span></td></tr>`).join("");
+  return page({ title: "Verify", path: "/verify", msg, err, body: `
+<header><h1>Verify in TrueDialog</h1><p class="lead">Confirms a campaign is really scheduled in TrueDialog - looked up live by its push id, not from a list. Nothing is changed.</p></header>
+<section class="card">
+  <h2 style="margin-top:0">Check one push ID</h2>
+  <p class="lead" style="margin-top:0">Paste a push id (shown under each campaign's name, here or in TrueDialog) to pull its live details.</p>
+  <form id="lookupForm" class="row" style="gap:8px" onsubmit="return false">
+    <input type="text" inputmode="numeric" id="pushIdInput" placeholder="e.g. 473430749" style="max-width:220px">
+    <button class="btn primary" id="lookupBtn" type="submit">Check in TrueDialog</button>
+  </form>
+  <div id="lookupOut" style="margin-top:14px"></div>
+</section>
+<section class="card">
+  ${pushes.length ? `<div class="row" style="justify-content:space-between">
+    <span class="muted">${pushes.length} scheduled pushes known to the dashboard (cancelled ones excluded).</span>
+    <button class="btn primary" id="go" type="button">Check all in TrueDialog</button></div>
+  <div class="bar" style="background:#e6e6e6" aria-hidden="true"><div id="bar" style="width:0%"></div></div>
+  <span class="muted" id="status">Not checked yet.</span>
+  <div id="summary"></div>
+  <div class="table-wrap"><table><thead><tr><th>Sends at</th><th>Campaign</th><th>Type</th><th>From</th><th>TrueDialog</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  : `<div class="empty">No scheduled campaigns yet.</div>`}
+</section>`,
+  scripts: `<script>
+(function(){
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function row(label,val){return '<tr><td style="width:40%"><b>'+esc(label)+'</b></td><td>'+val+'</td></tr>';}
+  async function doLookup(){
+    var input=document.getElementById('pushIdInput'), out=document.getElementById('lookupOut'), btn=document.getElementById('lookupBtn');
+    var id=(input.value||'').trim();
+    if(!id){ out.innerHTML='<div class="alert warn">Enter a push id first.</div>'; return; }
+    btn.disabled=true; btn.textContent='Checking…'; out.innerHTML='<p class="muted">Checking TrueDialog…</p>';
+    try{
+      var r=await fetch('/api/verify-lookup?id='+encodeURIComponent(id));
+      var d=await r.json();
+      if(!d.ok){ out.innerHTML='<div class="alert warn">'+esc(d.error||'Not found.')+'</div>'; return; }
+      var when = d.date ? (d.date+', '+ (function(t){ if(!t)return ''; var p=t.split(':'); var h=+p[0]; var ampm=h<12?'AM':'PM'; var h12=((h+11)%12)+1; return h12+':'+p[1]+' '+ampm; })(d.time) + ' ('+esc(d.tz||'')+')') : '—';
+      out.innerHTML =
+        '<h3 style="margin:0 0 8px">Push '+esc(d.push_id)+' — details</h3>'+
+        '<div class="table-wrap"><table><tbody>'+
+        row('Campaign', esc(d.campaign_name||'(name unavailable)')+' <span class="muted">(id '+esc(d.campaign_id)+')</span>')+
+        row('Campaign Type', '<b>'+esc(d.campaign_type)+'</b>'+(d.campaign_type_id===2?' <span style="color:var(--green)">\\u2713</span>':''))+
+        row('Number', esc((d.channels||[]).join(', ')))+
+        row('List', esc((d.lists||[]).join(', ')))+
+        row('Push status', '<b>'+esc(d.status)+'</b>')+
+        row('Schedule type', esc(d.schedule_type||'—'))+
+        row('Date/Time', '<b>'+when+'</b>')+
+        row('Process status', '<b>'+esc(d.process_status||'—')+'</b>')+
+        '</tbody></table></div>';
+    } catch(e){ out.innerHTML='<div class="alert warn">Could not reach the dashboard. Try again.</div>'; }
+    finally{ btn.disabled=false; btn.textContent='Check in TrueDialog'; }
+  }
+  document.getElementById('lookupBtn').onclick=doLookup;
+  document.getElementById('pushIdInput').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); doLookup(); } });
+})();
+</script>` + (pushes.length ? `<script>
+(function(){
+  var ALL=${JSON.stringify(pushes.map((p) => ({ id: Number(p.push_id), date: p.date, campaign_id: p.campaign_id })))};
+  document.getElementById('go').onclick=async function(){
+    var btn=this; btn.disabled=true; btn.textContent='Checking…';
+    var ids=ALL.map(function(p){return p.id;}), done=0, results={};
+    var byId={}; ALL.forEach(function(p){ byId[p.id]=p; });
+    for (var i=0;i<ids.length;i+=20){
+      var batch=ids.slice(i,i+20);
+      document.getElementById('status').textContent='Checking '+(i+batch.length)+' / '+ids.length+' …';
+      var r=await fetch('/api/verify-batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:batch})});
+      if(r.ok){ (await r.json()).forEach(function(x){ results[x.id]=x; done++; }); }
+      document.getElementById('bar').style.width=(done/ids.length*100)+'%';
+    }
+    var active=0, problem=[];
+    Object.keys(results).forEach(function(id){
+      var x=results[id], p=byId[id], el=document.querySelector('[data-cell="'+id+'"]');
+      var ok = x.ok && (!p.campaign_id || x.campaign_id===p.campaign_id) && (!p.date || x.date===p.date);
+      if (ok) { active++; if(el){el.textContent='✓ Active '+(x.date||'')+' '+(x.time||'')+' '+(x.tz||'');el.className='pill ok';} }
+      else {
+        problem.push({id:id, name:(p&&byId[id])?'':'', status:x.status, date:x.date, expect:p?p.date:''});
+        if(el){ el.textContent = x.status==='Active' ? ('⚠ mismatch: TD says '+x.date+' '+x.time) : ('⚠ '+x.status); el.className='pill warn'; }
+      }
+    });
+    document.getElementById('status').textContent='Done: checked '+ids.length+' pushes.';
+    document.getElementById('summary').innerHTML =
+      '<div class="alert '+(problem.length?'warn':'ok')+'" style="margin:12px 0">'+
+      '<b>'+active+' / '+ids.length+' confirmed Active in TrueDialog.</b>'+
+      (problem.length ? ' '+problem.length+' need a look (see ⚠ rows below).' : ' Everything matches - nothing to worry about.')+
+      '</div>';
+    btn.disabled=false; btn.textContent='Check again';
+  };
+})();
+</script>` : "") });
+}
+
+/** History tab: every campaign made from the dashboard, newest first. Cancelled/test ones hidden unless asked. */
+export function historyPage(pushes: any[], nowKey: string, showCancelled: boolean) {
+  const all = [...pushes].sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+  const real = all.filter((p) => !p.cancelled);
+  const list = showCancelled ? all : real;
+  const sent = real.filter((p) => `${p.date}T${p.time}` <= nowKey);
+  const waiting = real.length - sent.length;
+  const contacts = real.filter((p) => p.kind === "initial").reduce((a, p) => a + (p.count || 0), 0);
+  // group by the day it was scheduled (PKT), newest first; inside a day, by send time
+  const schedDay = (p: any) => {
+    const t = new Date(String(p.scheduled_at || "") + "Z").getTime();
+    return Number.isFinite(t) ? new Date(t + 5 * 3600_000).toISOString().slice(0, 10) : p.date;
+  };
+  const shortDay = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const ordered = [...list].sort((x, y) => schedDay(y).localeCompare(schedDay(x)) || `${x.date}T${x.time}`.localeCompare(`${y.date}T${y.time}`));
+  let last = "";
+  const rows = ordered.map((p) => {
+    const isSent = `${p.date}T${p.time}` <= nowKey;
+    const status = p.cancelled ? `<span class="pill">Cancelled</span>` : isSent ? `<span class="pill ok">✓ Sent</span>` : `<span class="pill info">Scheduled</span>`;
+    const sd = schedDay(p);
+    const day = sd !== last ? `<tr class="day"><td colspan="6">Scheduled on ${esc(fmtDay(sd))}</td></tr>` : "";
+    last = sd;
+    return day + `<tr class="${p.cancelled ? "dim" : ""}">
+      <td style="white-space:nowrap"><b style="color:var(--green)">${esc(fmtTime(p.time))}</b><br><span class="muted">${esc(shortDay(p.date))}</span></td>
+      <td class="name">${esc(p.campaign_name)}<br><span class="muted" style="font-weight:400">push ${p.push_id}${p.campaign_id ? " · campaign " + p.campaign_id : ""}</span></td>
+      <td>${pill(p.kind)}</td>
+      <td>${esc(p.sender || "")}<br><span class="muted">${esc(p.channel || "")}</span></td>
+      <td>${esc(p.list_name)}${p.count ? `<br><span class="muted">${Number(p.count).toLocaleString()} contacts</span>` : ""}</td>
+      <td>${status}</td></tr>`;
+  }).join("");
+  const nCancelled = all.length - real.length;
   return page({ title: "History", path: "/history", body: `
-<header class="row" style="justify-content:space-between;align-items:flex-end"><div><h1>History</h1><p class="lead">Everything scheduled from this dashboard.</p></div>
-<a class="btn ghost" href="/history.csv">Download Excel (CSV)</a></header>
-<div class="grid4">
-  <div class="stat-card"><span class="muted">Pushes scheduled</span><b>${stats.pushes}</b></div>
-  <div class="stat-card"><span class="muted">Contacts (Initial)</span><b>${stats.contacts.toLocaleString()}</b></div>
-  <div class="stat-card"><span class="muted">Sheets used</span><b>${stats.sheets}</b></div>
-  <div class="stat-card"><span class="muted">Cancelled</span><b>${stats.cancelled}</b></div>
-</div>${blocks || `<div class="empty">Nothing yet.</div>`}` });
+<div class="topbar"><div><h1>History</h1><p class="lead">Every campaign scheduled from this dashboard, newest first.</p></div>
+<div class="row"><a class="btn ghost small" href="/history.csv">Download Excel (CSV)</a></div></div>
+<section class="grid4" aria-label="Totals">
+  <div class="kpi"><span class="k-label">Sent</span><span class="k-value">${sent.length}</span><span class="k-sub">campaigns already out</span></div>
+  <div class="kpi"><span class="k-label">Waiting</span><span class="k-value">${waiting}</span><span class="k-sub">see Scheduled</span></div>
+  <div class="kpi"><span class="k-label">Contacts (Initial)</span><span class="k-value">${contacts.toLocaleString()}</span><span class="k-sub">imported and messaged</span></div>
+  <div class="kpi"><span class="k-label">Cancelled</span><span class="k-value">${nCancelled}</span><span class="k-sub">removed or test runs</span></div>
+</section>
+<section class="card">
+  <div class="row" style="justify-content:space-between"><h2>All campaigns</h2>
+    ${nCancelled ? `<a class="link-btn" href="/history${showCancelled ? "" : "?cancelled=1"}">${showCancelled ? "Hide" : "Show"} cancelled (${nCancelled})</a>` : ""}</div>
+  ${list.length ? `<div class="table-wrap"><table><thead><tr><th>Sends at (PKT)</th><th>Campaign</th><th>Type</th><th>From</th><th>Contact list</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">Nothing yet.</div>`}
+</section>` });
 }
 
 export function settingsPage(s: any, msg?: string | null, err?: string | null) {

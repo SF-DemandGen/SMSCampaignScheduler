@@ -5,11 +5,13 @@ import {
   listJobs, getJob, saveJob, allPushes, knownLists, templateFor, putFile, getFile, deleteFile,
 } from "./store";
 import { esc, uid, nowIso, pktNow, pktToday, addDays, ddmmyy, parseCsv, toCsv, hmac, safeEqual } from "./util";
-import { loginPage, planPage, sheetsPage, reviewPage, progressPage, scheduledPage, historyPage, settingsPage, duplicatesPage } from "./views";
+import { loginPage, planPage, sheetsPage, reviewPage, progressPage, scheduledPage, historyPage, settingsPage, duplicatesPage, verifyPage } from "./views";
 
 export { ScheduleWorkflow } from "./workflow";
 
 const HEADERS = ["First Name", "Last Name", "Phone"];
+// marks campaigns made by this dashboard, e.g. "Auto HR Mars Initial 30-11-26"
+const CAMPAIGN_PREFIX = "Auto ";
 const html = (body: string, status = 200, headers: Record<string, string> = {}) =>
   new Response(body, { status, headers: { "Content-Type": "text/html; charset=utf-8", ...headers } });
 const text = (body: string, status = 200) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -78,7 +80,7 @@ async function planRows(env: Env, from: string, to: string, tabFilter = "") {
       if (!("next_day" in tab) && time === "12:00" && s.defaults.times_pm !== false) { time = "00:00"; nextDay = true; } // sheets loaded before this rule
       const sendDate = nextDay ? addDays(ev.date, 1) : ev.date;   // "12 AM" = midnight after the sheet date
       const kind = ev.kind;
-      const name = `${tab.name} ${LABEL[kind as keyof typeof LABEL]} ${ddmmyy(ev.date)}`;
+      const name = `${CAMPAIGN_PREFIX}${tab.name} ${LABEL[kind as keyof typeof LABEL]} ${ddmmyy(ev.date)}`;
       const msg = tab.templates?.[kind] || templateFor(s, tab.category, kind);
       const problems: string[] = [], notes: string[] = [];
       let sheet: any = null;
@@ -120,6 +122,23 @@ async function planRows(env: Env, from: string, to: string, tabFilter = "") {
   return rows;
 }
 
+
+/** Initials made by the dashboard (not cancelled) that can get a Followup / Followup 2 without any sheet. */
+function followupSources(pushes: any[], s: any) {
+  const by = new Map<number, any>();
+  for (const p of pushes) {
+    if (p.kind !== "initial" || p.cancelled || !p.list_id) continue;
+    if (!by.has(p.list_id)) by.set(p.list_id, { ...p, done: [] as string[] });
+  }
+  for (const p of pushes) {
+    if (p.kind !== "initial" && !p.cancelled && p.list_id && by.has(p.list_id)) by.get(p.list_id).done.push(`${p.kind} ${p.date}`);
+  }
+  return [...by.values()].map((p) => {
+    const category = String(p.sender || "").split(/\s+/)[0];
+    return { ...p, category, defaultDate: addDays(p.date, 4) };
+  }).sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+}
+
 // ---------------------------------------------------------------- router
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -130,8 +149,12 @@ export default {
 
     // signed temporary file link for TrueDialog (no login; checked by signature + expiry)
     if (p.startsWith("/f/") && m === "GET") {
-      const key = decodeURIComponent(p.slice(3).split("/")[0]);   // /f/<fileId>/<DB file name>.csv
-      const e = Number(url.searchParams.get("e") || 0), sig = url.searchParams.get("s") || "";
+      // /f/<fileId>/<expiry>/<signature>/<DB file name>.csv   (older links: /f/<fileId>[/<name>]?e=..&s=..)
+      const parts = p.slice(3).split("/");
+      const key = decodeURIComponent(parts[0]);
+      const inPath = parts.length >= 4 && /^\d+$/.test(parts[1]);
+      const e = Number(inPath ? parts[1] : url.searchParams.get("e") || 0);
+      const sig = inPath ? parts[2] : url.searchParams.get("s") || "";
       if (!e || e < Date.now() / 1000 || !safeEqual(sig, await hmac(env.SIGNING_SECRET, `${key}|${e}`))) return text("Not found", 404);
       const csv = await getFile(env, key);
       if (csv === null) return text("Not found", 404);
@@ -159,10 +182,35 @@ export default {
         const from = url.searchParams.get("from") || today;
         const to = url.searchParams.get("to") || (dates.length ? (dates[dates.length - 1] > today ? dates[dates.length - 1] : today) : addDays(today, 7));
         const tab = url.searchParams.get("tab") || "";
-        const [rows, sheets, jobs] = await Promise.all([sched.tabs.length ? planRows(env, from, to, tab) : [], listSheets(env), listJobs(env)]);
-        return html(planPage({ tabs: sched.tabs, rows, from, to, tab, first: dates[0] || "", last: dates[dates.length - 1] || "",
-          sheetCount: sheets.filter((x) => !x.missing?.length).length, running: jobs.filter((j) => j.status === "running"),
+        const mode = url.searchParams.get("mode") === "followup" ? "followup" : "initial";
+        const [allRows, sheets, jobs] = await Promise.all([sched.tabs.length ? planRows(env, from, to, tab) : [], listSheets(env), listJobs(env)]);
+        const rows = allRows.filter((r: any) => (mode === "initial") === (r.kind === "initial"));
+        const counts = { initial: allRows.filter((r: any) => r.kind === "initial" && !r.done_push).length, followup: allRows.filter((r: any) => r.kind !== "initial" && !r.done_push).length };
+        const settingsNow = await getSettings(env);
+        const fuSources: any[] = [];   // sheet-free followup panel turned off (user prefers the sheet)
+        return html(planPage({ tabs: sched.tabs, rows, from, to, tab, mode, counts, fuSources, first: dates[0] || "", last: dates[dates.length - 1] || "",
+          sheetCount: sheets.filter((x) => !x.missing?.length).length,
+          sheetList: sheets.filter((x) => !x.missing?.length).map((x) => ({ name: x.name, valid: x.valid })),
+          kpi: (() => {
+            const nowKey = pktNow().toISOString().slice(0, 16);
+            const up = allPushes(jobs).filter((p) => !p.cancelled && `${p.date}T${p.time}` > nowKey)
+              .sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
+            return { pushes: up.length, contacts: up.filter((p) => p.kind === "initial").reduce((a, p) => a + (p.count || 0), 0),
+                     next: up[0] ? { date: up[0].date, time: up[0].time, name: up[0].campaign_name } : null };
+          })(),
+          mismatch: (() => {   // uploaded files that the loaded schedule never uses
+            const wanted = new Set(sched.tabs.flatMap((t: any) => t.events.filter((e: any) => e.kind === "initial").map((e: any) => e.list_name)));
+            const names = sheets.map((x) => x.name);
+            return sched.tabs.length && names.length && !names.some((n) => wanted.has(n))
+              ? { files: names.slice(0, 3), tabs: sched.tabs.map((t: any) => t.name) } : null;
+          })(), running: jobs.filter((j) => j.status === "running"),
           uploaded: sched.uploaded, msg, err }));
+      }
+      if (p === "/api/sheets/reset" && m === "POST") {
+        const running = (await listJobs(env)).some((j) => j.status === "running");
+        if (running) return text("A scheduling job is still running - wait for it to finish before uploading a new folder.", 409);
+        await env.DB.batch([env.DB.prepare("DELETE FROM sheets"), env.DB.prepare("DELETE FROM files")]);
+        return text("ok");
       }
       if (p === "/api/sheets" && m === "POST") {
         const f = await req.formData();
@@ -183,6 +231,7 @@ export default {
         const s = await getSettings(env);
         const sched = await getSchedule(env);
         const got: any[] = [];
+        let fresh: any[] = [];   // the new upload replaces the old schedule completely
         for (const t of body.tabs || []) {
           const tabName = t.isCsv ? tabNameFromFilename(t.filename) : t.sheet;
           const tab = parseTab(tabName, t.rows || [], s.defaults.times_pm !== false);
@@ -191,11 +240,12 @@ export default {
             const known = s.numbers.find((n: any) => n.number === tab.number);
             if (known) setTabName(tab, known.name);
           }
-          sched.tabs = [...sched.tabs.filter((x: any) => x.tab !== tab.tab), tab];
+          fresh = [...fresh.filter((x: any) => x.tab !== tab.tab), tab];
           got.push(tab);
           if (tab.number && !s.numbers.some((n: any) => n.number === tab.number)) s.numbers.push({ number: tab.number, name: tab.name });
         }
         if (!got.length) return text("No sending number or schedule found in that file.", 422);
+        sched.tabs = fresh;
         sched.uploaded = nowIso();
         await Promise.all([saveSchedule(env, sched), saveSettings(env, s)]);
         return text("Schedule loaded: " + got.map((t) => `${t.name} (${t.events.length} sends)`).join(", "));
@@ -231,7 +281,56 @@ export default {
         await saveJob(env, job);
         return html(reviewPage(job, problems, await getSettings(env)));
       }
+      if (p === "/followup/review" && m === "POST") {
+        const f = await req.formData();
+        const s = await getSettings(env);
+        const srcs = followupSources(allPushes(await listJobs(env)), s);
+        const picked = new Set(f.getAll("pick").map(String));
+        const excl = s.exclude_lists?.[0];
+        const nowKey = pktNow().toISOString().slice(0, 16);
+        const problems: string[] = [];
+        const items = srcs.filter((x: any) => picked.has(String(x.list_id))).map((x: any) => {
+          const id = x.list_id;
+          const kind = f.get(`kind_${id}`) === "followup2" ? "followup2" : "followup";
+          const date = String(f.get(`date_${id}`) || x.defaultDate);
+          const time = String(f.get(`time_${id}`) || x.time);
+          const message = templateFor(s, x.category, kind);
+          const label = LABEL[kind as keyof typeof LABEL];
+          const name = `${CAMPAIGN_PREFIX}${x.sender} ${label} ${ddmmyy(date)}`;
+          if (`${date}T${time}` <= nowKey) problems.push(`${name}: that time has already passed`);
+          if (!message) problems.push(`${name}: no ${label} message for ${x.category} (add it in Settings)`);
+          if (x.done.some((d: string) => d.startsWith(kind + " "))) problems.push(`${name}: a ${label} for this list is already scheduled`);
+          return { kind, list_name: x.list_name, list_id: id, sheet_id: null, count: x.count, date, time, tz: "Asia/Karachi",
+                   channel: x.channel, sender: x.sender, campaign_name: name, message, exclude: excl ? [excl.id] : [],
+                   status: "waiting", step: "Waiting" };
+        });
+        if (!items.length) problems.push("Nothing was selected.");
+        const names = items.map((x: any) => x.campaign_name);
+        if (new Set(names).size !== names.length) problems.push("Two followups would get the same campaign name - pick different dates.");
+        const job = { id: uid(), created: nowIso(), status: "draft", origin: url.origin, items,
+          sender: [...new Set(items.map((x: any) => x.sender))].sort().join(", ") };
+        await saveJob(env, job);
+        return html(reviewPage(job, problems, s));
+      }
       let mm: RegExpMatchArray | null;
+      if ((mm = p.match(/^\/plan\/edit\/(\w+)$/)) && m === "POST") {
+        const job = await getJob(env, mm[1]); if (!job) return text("not found", 404);
+        if (job.status !== "draft") return go(`/progress/${job.id}`);
+        const f = await req.formData();
+        const nowPkt = pktNow().toISOString().slice(0, 16);
+        const problems: string[] = [];
+        job.items.forEach((it: any, idx: number) => {
+          const t = String(f.get(`time_${idx}`) || "").trim();
+          const msg = String(f.get(`msg_${idx}`) || "").trim();
+          if (/^\d{2}:\d{2}$/.test(t)) it.time = t;
+          if (msg) it.message = msg;
+          if (`${it.date}T${it.time}` <= nowPkt) problems.push(`${it.campaign_name}: that time has already passed`);
+          if (!/stop/i.test(it.message)) problems.push(`${it.campaign_name}: message has no STOP text`);
+          else if (it.message.length > 160) problems.push(`${it.campaign_name}: message is ${it.message.length} characters (over 1 SMS)`);
+        });
+        await saveJob(env, job);
+        return html(reviewPage(job, problems, await getSettings(env), problems.length ? undefined : "Changes saved."));
+      }
       if ((mm = p.match(/^\/run\/(\w+)$/)) && m === "POST") {
         const job = await getJob(env, mm[1]); if (!job) return text("not found", 404);
         if (job.status !== "draft") return go(`/progress/${job.id}`);
@@ -267,7 +366,7 @@ export default {
         return go("/sheets", "Sheet removed (nothing changed in TrueDialog).");
       }
       // ---------------- scheduled / history
-      if (p === "/scheduled") return html(scheduledPage(allPushes(await listJobs(env)), msg, err));
+      if (p === "/scheduled") return html(scheduledPage(allPushes(await listJobs(env)), pktNow().toISOString().slice(0, 16), msg, err));
       if ((mm = p.match(/^\/api\/push\/(\d+)$/))) {
         try {
           const td = new TD(env);
@@ -309,6 +408,52 @@ export default {
         }
         return go("/scheduled", `Push ${id} cancelled in TrueDialog.`);
       }
+      if (p === "/verify") {
+        const jobs = (await listJobs(env)).filter((j) => j.status !== "draft");
+        const pushes = allPushes(jobs).map((x) => ({
+          push_id: Number(x.push_id), campaign_id: x.campaign_id, campaign_name: x.campaign_name,
+          date: x.date, time: x.time, sender: x.sender, kind: x.kind,
+        }));
+        return html(verifyPage(pushes, msg, err));
+      }
+      if (p === "/api/verify-lookup" && m === "GET") {
+        // read-only: full detail card for one push id, looked up live in TrueDialog (campaign, number, list, schedule)
+        const id = Number(url.searchParams.get("id"));
+        if (!id) return json({ ok: false, error: "Enter a push id." });
+        const td = new TD(env);
+        try {
+          const ps = await td.get(`/action-pushCampaign/${id}`);
+          if (!ps || !ps.id) return json({ ok: false, error: `Push ${id} was not found in TrueDialog.` });
+          const camp = ps.campaignId ? await td.get(`/campaign/${ps.campaignId}`).catch(() => null) : null;
+          const sc = ps.schedules?.[0] || {};
+          return json({
+            ok: true, push_id: ps.id,
+            campaign_name: camp?.name || null, campaign_id: ps.campaignId,
+            campaign_type: camp?.campaignTypeId === 2 ? "Two-way" : camp?.campaignTypeId != null ? `type ${camp.campaignTypeId}` : "unknown",
+            campaign_type_id: camp?.campaignTypeId ?? null,
+            channels: ps.channels || [], lists: ps.contactListIds || [],
+            status: ps.status, schedule_type: sc.scheduleType || null,
+            date: (sc.startFrom || "").slice(0, 10), time: sc.runAt || "", tz: sc.timeZone || "",
+            process_status: sc.processStatus || null,
+          });
+        } catch (e: any) { return json({ ok: false, error: String(e.message).slice(0, 300) }); }
+      }
+      if (p === "/api/verify-batch" && m === "POST") {
+        // read-only: confirms a batch of push IDs directly against TrueDialog (max 20 per call: free-plan subrequest limit)
+        const body: any = await req.json().catch(() => ({}));
+        const ids: number[] = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Boolean).slice(0, 20);
+        const td = new TD(env);
+        const out = await Promise.all(ids.map(async (id) => {
+          try {
+            const ps = await td.get(`/action-pushCampaign/${id}`);
+            if (!ps || !ps.id) return { id, ok: false, status: "not found" };
+            const sc = ps.schedules?.[0] || {};
+            return { id, ok: ps.status === "Active", status: ps.status, campaign_id: ps.campaignId,
+              date: (sc.startFrom || "").slice(0, 10), time: sc.runAt || "", tz: sc.timeZone || "", process: sc.processStatus || "" };
+          } catch (e: any) { return { id, ok: false, status: "error: " + String(e.message).slice(0, 150) }; }
+        }));
+        return json(out);
+      }
       if (p === "/duplicates") {
         const jobs = (await listJobs(env)).filter((j) => j.status !== "draft");
         const ids = allPushes(jobs).map((x) => Number(x.push_id)).filter(Boolean);
@@ -334,12 +479,7 @@ export default {
       }
       if (p === "/history") {
         const jobs = (await listJobs(env)).filter((j) => j.status !== "draft");
-        const ps = allPushes(jobs);
-        const sheets = await listSheets(env);
-        return html(historyPage(jobs, {
-          pushes: ps.filter((x) => !x.cancelled).length, cancelled: ps.filter((x) => x.cancelled).length,
-          contacts: ps.filter((x) => !x.cancelled && x.kind === "initial").reduce((a, x) => a + (x.count || 0), 0),
-          sheets: sheets.filter((x) => x.used).length }));
+        return html(historyPage(allPushes(jobs), pktNow().toISOString().slice(0, 16), url.searchParams.get("cancelled") === "1"));
       }
       if (p === "/history.csv") {
         const rows: unknown[][] = [["Send date", "Time", "Time zone", "Type", "Campaign", "List", "List ID", "Contacts", "From", "Campaign ID", "Push ID", "Status", "Job created"]];

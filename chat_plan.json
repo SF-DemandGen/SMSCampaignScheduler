@@ -1,0 +1,57 @@
+[
+  {
+    "kind": "initial",
+    "list_name": "DNC_HR_Nov_FoM_2.1",
+    "channel": "+17166476992",
+    "date": "2026-11-30",
+    "time": "21:00",
+    "campaign_name": "Auto HR Even Initial 30-11-26",
+    "message": "Hi, would you be Interested in a demo of our Payroll Management software for your business? Reply YES for a demo or STOP to End.",
+    "exclude": [],
+    "csv": "C:\\Users\\Zain ul Abideen\\Downloads\\DB Files\\DNC_HR_Nov_FoM_2.1.csv"
+  },
+  {
+    "kind": "initial",
+    "list_name": "DNC_HR_Nov_FoM_2.2",
+    "channel": "+16053776037",
+    "date": "2026-11-30",
+    "time": "23:00",
+    "campaign_name": "Auto HR Star Initial 30-11-26",
+    "message": "Hi, would you be Interested in a demo of our Payroll Management software for your business? Reply YES for a demo or STOP to End.",
+    "exclude": [],
+    "csv": "C:\\Users\\Zain ul Abideen\\Downloads\\DB Files\\DNC_HR_Nov_FoM_2.2.csv"
+  },
+  {
+    "kind": "initial",
+    "list_name": "DNC_HR_Nov_FoM_2.3",
+    "channel": "+13053678861",
+    "date": "2026-11-30",
+    "time": "19:00",
+    "campaign_name": "Auto HR Mars Initial 30-11-26",
+    "message": "Hi, would you be Interested in a demo of our Payroll Management software for your business? Reply YES for a demo or STOP to End.",
+    "exclude": [],
+    "csv": "C:\\Users\\Zain ul Abideen\\Downloads\\DB Files\\DNC_HR_Nov_FoM_2.3.csv"
+  },
+  {
+    "kind": "initial",
+    "list_name": "DNC_HR_Nov_FoM_2.4",
+    "channel": "+13414448053",
+    "date": "2026-11-30",
+    "time": "23:30",
+    "campaign_name": "Auto HR Guitar Initial 30-11-26",
+    "message": "Hi, would you be Interested in a demo of our Payroll Management software for your business? Reply YES for a demo or STOP to End.",
+    "exclude": [],
+    "csv": "C:\\Users\\Zain ul Abideen\\Downloads\\DB Files\\DNC_HR_Nov_FoM_2.4.csv"
+  },
+  {
+    "kind": "initial",
+    "list_name": "DNC_HR_Nov_FoM_2.5",
+    "channel": "+19253918865",
+    "date": "2026-12-01",
+    "time": "00:00",
+    "campaign_name": "Auto HR Item Initial 30-11-26",
+    "message": "Hi, would you be Interested in a demo of our Payroll Management software for your business? Reply YES for a demo or STOP to End.",
+    "exclude": [],
+    "csv": "C:\\Users\\Zain ul Abideen\\Downloads\\DB Files\\DNC_HR_Nov_FoM_2.5.csv"
+  }
+]
