@@ -313,23 +313,31 @@ export default {
         return html(reviewPage(job, problems, s));
       }
       let mm: RegExpMatchArray | null;
-      if ((mm = p.match(/^\/plan\/edit\/(\w+)$/)) && m === "POST") {
-        const job = await getJob(env, mm[1]); if (!job) return text("not found", 404);
-        if (job.status !== "draft") return go(`/progress/${job.id}`);
-        const f = await req.formData();
-        const nowPkt = pktNow().toISOString().slice(0, 16);
+      if ((mm = p.match(/^\/api\/plan-item\/(\w+)\/(\d+)$/)) && m === "POST") {
+        // saves one row's time/message only (used by the inline Edit panel on the Review page)
+        const job = await getJob(env, mm[1]); if (!job) return json({ ok: false, error: "Job not found." });
+        if (job.status !== "draft") return json({ ok: false, error: "This job is no longer a draft." });
+        const idx = Number(mm[2]); const it = job.items[idx];
+        if (!it) return json({ ok: false, error: "Campaign row not found." });
+        const body: any = await req.json().catch(() => ({}));
+        const t = String(body.time || "").trim();
+        const msg = String(body.message || "").trim();
+        if (/^\d{2}:\d{2}$/.test(t)) it.time = t;
+        if (msg) it.message = msg;
         const problems: string[] = [];
-        job.items.forEach((it: any, idx: number) => {
-          const t = String(f.get(`time_${idx}`) || "").trim();
-          const msg = String(f.get(`msg_${idx}`) || "").trim();
-          if (/^\d{2}:\d{2}$/.test(t)) it.time = t;
-          if (msg) it.message = msg;
-          if (`${it.date}T${it.time}` <= nowPkt) problems.push(`${it.campaign_name}: that time has already passed`);
-          if (!/stop/i.test(it.message)) problems.push(`${it.campaign_name}: message has no STOP text`);
-          else if (it.message.length > 160) problems.push(`${it.campaign_name}: message is ${it.message.length} characters (over 1 SMS)`);
-        });
+        const nowPkt = pktNow().toISOString().slice(0, 16);
+        if (`${it.date}T${it.time}` <= nowPkt) problems.push("that time has already passed");
+        if (!/stop/i.test(it.message)) problems.push("message has no STOP text");
+        else if (it.message.length > 160) problems.push(`message is ${it.message.length} characters (over 1 SMS)`);
         await saveJob(env, job);
-        return html(reviewPage(job, problems, await getSettings(env), problems.length ? undefined : "Changes saved."));
+        // whole-job blocking state, so the Confirm box can hide/show correctly without a full page reload
+        const allOk = job.items.every((x: any) => {
+          if (`${x.date}T${x.time}` <= nowPkt) return false;
+          if (!/stop/i.test(x.message)) return false;
+          if (x.message.length > 160) return false;
+          return true;
+        });
+        return json({ ok: true, time: it.time, message: it.message, problems, allOk });
       }
       if ((mm = p.match(/^\/run\/(\w+)$/)) && m === "POST") {
         const job = await getJob(env, mm[1]); if (!job) return text("not found", 404);

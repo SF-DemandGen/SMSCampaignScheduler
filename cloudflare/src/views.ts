@@ -235,15 +235,30 @@ export function reviewPage(job: any, problems: string[], settings: any, savedMsg
   const total = ini.reduce((a: number, i: any) => a + (i.count || 0), 0);
   const exName = (ids: number[]) => ids?.length ? ids.map((id) => settings.exclude_lists.find((x: any) => x.id === id)?.name || id).join(", ") : "—";
   const rows = job.items.map((it: any, idx: number) => `
-    <tr><td style="white-space:nowrap">${it.date}<br><input type="time" name="time_${idx}" value="${esc(it.time)}" style="margin-top:4px;width:110px" aria-label="Time for ${esc(it.campaign_name)}"><div class="muted" style="font-size:11px">PKT</div></td>
+    <tr data-row="${idx}"><td style="white-space:nowrap"><span data-view="time">${esc(it.date)}<br>${esc(it.time)} PKT</span></td>
     <td>${esc(it.sender)}<br><span class="muted">${esc(it.channel)}</span></td><td>${pill(it.kind)}<br><span style="display:inline-block;margin-top:6px">${twoWay}</span></td>
     <td class="name">${esc(it.campaign_name)}</td>
     <td>${esc(it.list_name)}<br><span class="muted">${it.kind === "initial" ? "new list from CSV" : "existing list"}</span></td>
-    <td class="num">${it.count || ""}</td><td>${esc(exName(it.exclude))}</td></tr>
-    <tr><td></td><td colspan="6" style="padding-top:0"><textarea name="msg_${idx}" rows="2" style="width:100%;font-family:inherit;font-size:13.5px;padding:6px 8px;border-radius:8px;border:1px solid #d8d8d6" aria-label="Message for ${esc(it.campaign_name)}">${esc(it.message)}</textarea></td></tr>`).join("");
+    <td class="num">${it.count || ""}</td><td>${esc(exName(it.exclude))}</td>
+    <td style="text-align:right"><button class="link-btn" type="button" data-edit="${idx}">Edit</button></td></tr>
+    <tr data-msgrow="${idx}"><td></td><td colspan="6" style="padding-top:0"><span data-view="msg" class="muted">"${esc(it.message)}"</span></td><td></td></tr>
+    <tr data-editrow="${idx}" hidden><td colspan="8" style="padding-top:0">
+      <div class="card dark" style="margin:4px 0 10px;padding:14px 16px">
+        <div class="row" style="gap:16px;flex-wrap:wrap">
+          <label class="inline">Time <input type="time" data-field="time" value="${esc(it.time)}" style="width:110px"></label>
+          <span class="muted">${esc(it.date)} · PKT</span>
+        </div>
+        <label style="display:block;margin-top:8px">Message<textarea data-field="message" rows="2" style="width:100%;margin-top:4px;font-family:inherit;font-size:13.5px;padding:8px 10px;border-radius:8px;border:1px solid #3a4a46;background:#0e2420;color:#f4f2f0">${esc(it.message)}</textarea></label>
+        <div class="row" style="justify-content:flex-end;margin-top:10px;gap:8px">
+          <span class="muted" data-status style="margin-right:auto"></span>
+          <button class="btn ghost" type="button" data-cancel="${idx}">Cancel</button>
+          <button class="btn primary" type="button" data-save="${idx}">Save</button>
+        </div>
+      </div>
+    </td></tr>`).join("");
   const blocking = problems.filter((p) => p !== "Tick the box and type YES to schedule.");
   return page({ title: "Review", path: "", msg: savedMsg, body: `
-<header><h1>Check before you schedule</h1><p class="lead">${job.items.length} campaign(s). Nothing is created in TrueDialog until you confirm below. You can edit the time or message below, then save before scheduling.</p></header>
+<header><h1>Check before you schedule</h1><p class="lead">${job.items.length} campaign(s). Nothing is created in TrueDialog until you confirm below. Click <b>Edit</b> on a row to change its time or message.</p></header>
 ${problems.map((p) => `<div class="alert err">${esc(p)}</div>`).join("")}
 <div class="grid4">
   <div class="stat-card"><span class="muted">Campaigns</span><b>${job.items.length}</b><span class="muted">${ini.length} Initial · ${job.items.length - ini.length} Followup</span></div>
@@ -251,19 +266,50 @@ ${problems.map((p) => `<div class="alert err">${esc(p)}</div>`).join("")}
   <div class="stat-card"><span class="muted">First send</span><b style="font-size:22px">${job.items.map((i: any) => i.date).sort()[0] || "—"}</b></div>
   <div class="stat-card"><span class="muted">From</span><b style="font-size:20px">${esc(job.sender || "—")}</b></div>
 </div>
-<form method="post" action="/plan/edit/${job.id}">
 <section class="card"><h2>What will be created in TrueDialog</h2>
-<div class="table-wrap"><table><thead><tr><th>Send</th><th>From</th><th>Type</th><th>Campaign</th><th>List</th><th class="num">Contacts</th><th>Exclude</th></tr></thead><tbody>${rows}</tbody></table></div>
-<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" type="submit">Save time/message changes</button></div>
+<div class="table-wrap"><table><thead><tr><th>Send</th><th>From</th><th>Type</th><th>Campaign</th><th>List</th><th class="num">Contacts</th><th>Exclude</th><th><span class="sr">Edit</span></th></tr></thead><tbody>${rows}</tbody></table></div>
 </section>
-</form>
-${!blocking.length ? `
+<div id="confirmWrap">${!blocking.length ? `
 <form method="post" action="/run/${job.id}" class="card dark" onsubmit="var b=this.querySelector('button[type=submit]');if(b.dataset.sent){return false;}b.dataset.sent=1;b.textContent='Starting…';"><h2 style="color:#f4f2f0">Confirm</h2>
   <label class="check"><input type="checkbox" name="confirm"> I checked the numbers, dates, lists and messages.</label>
   <div class="row"><label class="inline">Type YES <input type="text" name="yes" autocomplete="off" placeholder="YES" style="width:120px"></label>
   <button class="btn primary" type="submit">Schedule ${job.items.length} campaign(s)</button><a class="btn ghost" href="javascript:history.back()">Back</a></div>
   <span class="k">Pushes are scheduled only (never sent now) and can be cancelled on the Scheduled page.</span></form>`
-  : `<div class="row"><a class="btn ghost" href="javascript:history.back()">Go back and fix</a></div>`}` });
+  : `<div class="row"><a class="btn ghost" href="javascript:history.back()">Go back and fix</a></div>`}</div>`,
+  scripts: `<script>
+(function(){
+  var JOB_ID=${JSON.stringify(job.id)};
+  function row(idx){ return document.querySelector('[data-row="'+idx+'"]'); }
+  function msgRow(idx){ return document.querySelector('[data-msgrow="'+idx+'"]'); }
+  function editRow(idx){ return document.querySelector('[data-editrow="'+idx+'"]'); }
+  document.querySelectorAll('[data-edit]').forEach(function(btn){
+    btn.onclick=function(){
+      var idx=btn.dataset.edit;
+      row(idx).hidden=true; msgRow(idx).hidden=true; editRow(idx).hidden=false;
+      editRow(idx).querySelector('[data-field="time"]').focus();
+    };
+  });
+  document.querySelectorAll('[data-cancel]').forEach(function(btn){
+    btn.onclick=function(){
+      var idx=btn.dataset.cancel;
+      editRow(idx).hidden=true; row(idx).hidden=false; msgRow(idx).hidden=false;
+    };
+  });
+  document.querySelectorAll('[data-save]').forEach(function(btn){
+    btn.onclick=async function(){
+      var idx=btn.dataset.save, er=editRow(idx), status=er.querySelector('[data-status]');
+      var time=er.querySelector('[data-field="time"]').value, message=er.querySelector('[data-field="message"]').value;
+      btn.disabled=true; status.textContent='Saving…'; status.className='muted';
+      try{
+        var r=await fetch('/api/plan-item/'+JOB_ID+'/'+idx,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({time:time,message:message})});
+        var d=await r.json();
+        if(!d.ok){ status.textContent=d.error||'Could not save.'; status.className='muted'; btn.disabled=false; return; }
+        location.reload();
+      }catch(e){ status.textContent='Network error - try again.'; btn.disabled=false; }
+    };
+  });
+})();
+</script>` });
 }
 
 export function progressPage(job: any) {
